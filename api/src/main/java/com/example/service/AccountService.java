@@ -26,7 +26,8 @@ import java.util.UUID;
 @Service
 public class AccountService {
 
-    public static final String ACCOUNTS_CACHE = "accounts";
+    // Versioned because the cached JSON shape changed when ownerId was added in week 5.
+    public static final String ACCOUNTS_CACHE = "accounts.v2";
 
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
@@ -53,11 +54,11 @@ public class AccountService {
     }
 
     @Transactional
-    public Account openAccount(String ownerName) {
+    public Account openAccount(UUID ownerId, String ownerName) {
         if (ownerName == null || ownerName.isBlank()) {
             throw new BankingException.InvalidRequest("ownerName", "Owner name is required");
         }
-        return accounts.save(Account.open(ownerName.strip(), clock.instant()));
+        return accounts.save(Account.open(ownerId, ownerName.strip(), clock.instant()));
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +70,11 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<Account> listAccounts() {
         return accounts.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Account> listAccountsOwnedBy(UUID ownerId) {
+        return accounts.findByOwnerId(ownerId);
     }
 
     @Transactional(readOnly = true)

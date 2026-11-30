@@ -34,4 +34,9 @@ public class InMemoryAccountRepository implements AccountRepository {
     public List<Account> findAll() {
         return store.values().stream().sorted(Comparator.comparing(Account::createdAt)).toList();
     }
+
+    @Override
+    public List<Account> findByOwnerId(UUID ownerId) {
+        return findAll().stream().filter(a -> ownerId.equals(a.ownerId())).toList();
+    }
 }

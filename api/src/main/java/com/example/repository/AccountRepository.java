@@ -20,4 +20,7 @@ public interface AccountRepository {
     Optional<Account> findByIdForUpdate(UUID id);
 
     List<Account> findAll();
+
+    /** Oldest first. */
+    List<Account> findByOwnerId(UUID ownerId);
 }

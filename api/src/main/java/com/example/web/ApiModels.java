@@ -66,10 +66,11 @@ public final class ApiModels {
         }
     }
 
+    /** to is null when the caller isn't allowed to see the receiving account. */
     public record TransferResponse(UUID transferId, AccountResponse from, AccountResponse to) {
-        static TransferResponse from(TransferResult r) {
+        static TransferResponse from(TransferResult r, boolean showTo) {
             return new TransferResponse(r.transferId(), AccountResponse.from(r.from()),
-                    AccountResponse.from(r.to()));
+                    showTo ? AccountResponse.from(r.to()) : null);
         }
     }
 

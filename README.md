@@ -1,29 +1,36 @@
 # Banking Platform
 
-A small banking backend built as three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. It grows over ten weeks into microservices on AWS, deployed with Terraform and TeamCity and monitored in Grafana. The full plan is in [docs/roadmap.md](docs/roadmap.md).
+A small banking backend in three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. Over ten weeks it turns into microservices on AWS, built by TeamCity, deployed with Terraform and watched in Grafana. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
-**Current state:** weeks 1 to 4 are complete. You can open accounts, deposit, withdraw, transfer and view transaction history through the CLI or the REST API. Transfers are atomic and lock both accounts in a fixed order, so opposite transfers running at the same time cannot deadlock. The rules are specified by the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java).
+Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
 
-## Running locally
+## Run it
+
+You need JDK 21, Maven and Docker.
 
 ```bash
-docker compose up -d                       # PostgreSQL and Redis
-mvn clean verify                           # unit + integration tests (needs Docker)
-java -jar api/target/banking-api.jar       # API on :8080, Swagger UI at /swagger-ui.html
-java -jar cli/target/banking-cli.jar       # CLI; set BANKING_API_URL to point elsewhere
+docker compose up -d                   # PostgreSQL and Redis
+mvn clean verify                       # all tests; integration tests start their own containers
+java -jar api/target/banking-api.jar   # API on :8080, Swagger UI at /swagger-ui.html
+java -jar cli/target/banking-cli.jar   # set BANKING_API_URL if the API isn't on localhost:8080
+```
+
+## CI
+
+TeamCity runs `mvn clean verify` on every push. The pipeline is defined in [.teamcity/settings.kts](.teamcity/settings.kts). To run the server and agent locally:
+
+```bash
+docker compose -f ci/teamcity/docker-compose.yml up -d   # then open http://localhost:8111
 ```
 
 ## Architecture
 
-Each tier only talks to the tier next to it. The CLI never touches the database.
+Each tier only talks to the one next to it, so the CLI never touches the database.
 
 ![Current architecture: the Java CLI calls the Spring Boot API over HTTP/JSON; the API uses PostgreSQL over JDBC and Redis as a read-through cache; Prometheus scrapes /actuator/prometheus](docs/images/architecture-now.png)
 
-Where it is heading (weeks 7 to 9):
+Where it's heading in weeks 7 to 9:
 
 ![Target AWS architecture: the CLI reaches an Application Load Balancer in public subnets over HTTPS; four Spring Boot services on ECS and Prometheus with Grafana run in private app subnets; RDS PostgreSQL and ElastiCache Redis sit in private data subnets; Grafana reads RDS, Redis and ALB metrics from CloudWatch](docs/images/architecture-aws.png)
 
-Diagram sources (Mermaid) are in [docs/diagrams](docs/diagrams).
-
-Grafana never connects to RDS or Redis directly. It reads their health from CloudWatch, so the data tier only accepts traffic from the services.
-
+Grafana never connects to RDS or Redis. It reads their metrics from CloudWatch, so the data tier only accepts traffic from the services. The Mermaid sources for both diagrams are in [docs/diagrams](docs/diagrams).

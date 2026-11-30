@@ -3,7 +3,7 @@
 #   then open http://localhost:8111, finish setup, authorise the agent.
 services:
   teamcity-server:
-    image: jetbrains/teamcity-server:latest
+    image: jetbrains/teamcity-server:2026.2.2
     ports:
       - "8111:8111"
     volumes:
@@ -11,9 +11,13 @@ services:
       - teamcity-logs:/opt/teamcity/logs
 
   teamcity-agent:
-    image: jetbrains/teamcity-agent:latest
+    image: jetbrains/teamcity-agent:2026.2.2
+    # Shares the server's network so the agent reaches it at localhost:8111, the same address
+    # the DSL build in .teamcity/pom.xml uses. Maven blocks plain-HTTP repositories unless
+    # they are on localhost.
+    network_mode: "service:teamcity-server"
     environment:
-      SERVER_URL: http://teamcity-server:8111
+      SERVER_URL: http://localhost:8111
     # Root plus the host Docker socket lets build steps run in Docker and Testcontainers
     # start sibling containers. Fine on a laptop, not something to copy to a shared server.
     user: root

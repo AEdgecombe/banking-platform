@@ -1,7 +1,9 @@
 package com.example.service;
 
 import com.example.model.Account;
+import com.example.model.Money;
 import com.example.model.Transaction;
+import com.example.model.TransactionType;
 import com.example.repository.AccountRepository;
 import com.example.repository.TransactionRepository;
 import io.micrometer.core.instrument.Counter;
@@ -14,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -76,43 +79,31 @@ public class AccountService {
         return transactions.findByAccountId(accountId);
     }
 
-    /**
-     * TODO(Week 2): implement.
-     * - Reject null, zero or negative amounts, and amounts with more than 2 decimal places
-     *   (BankingException.InvalidAmount).
-     * - Lock the account with findByIdForUpdate, add the amount, save it.
-     * - Record a DEPOSIT transaction with the new balance.
-     * - Return the updated account.
-     */
+    /** Adds a positive amount to the balance and records a DEPOSIT. */
     @Transactional
     @CacheEvict(cacheNames = ACCOUNTS_CACHE, key = "#accountId")
     public Account deposit(UUID accountId, BigDecimal amount) {
-        throw new UnsupportedOperationException("Week 2: deposit not implemented yet");
+        var money = validAmount(amount);
+        var account = lockAccount(accountId);
+        var updated = accounts.save(account.withBalance(account.balance().add(money)));
+        record(updated, TransactionType.DEPOSIT, money, null);
+        return updated;
     }
 
-    /**
-     * TODO(Week 2): implement.
-     * - Same amount validation as deposit.
-     * - If the balance would go below zero: increment overdraftRejections and throw
-     *   BankingException.InsufficientFunds. Nothing is written.
-     * - Otherwise save the new balance and record a WITHDRAWAL transaction.
-     */
+    /** Takes a positive amount off the balance and records a WITHDRAWAL. Never overdraws. */
     @Transactional
     @CacheEvict(cacheNames = ACCOUNTS_CACHE, key = "#accountId")
     public Account withdraw(UUID accountId, BigDecimal amount) {
-        throw new UnsupportedOperationException("Week 2: withdraw not implemented yet");
+        var money = validAmount(amount);
+        var account = lockAccount(accountId);
+        var updated = accounts.save(account.withBalance(debit(account, money)));
+        record(updated, TransactionType.WITHDRAWAL, money, null);
+        return updated;
     }
 
     /**
-     * TODO(Week 2): implement. A transfer either fully happens or not at all.
-     * - Validate the amount. Reject from == to (BankingException.InvalidRequest).
-     * - Lock both rows with findByIdForUpdate in a fixed order (lowest UUID first). Two
-     *   concurrent transfers A->B and B->A would otherwise deadlock.
-     * - Check funds, update both balances, record TRANSFER_OUT and TRANSFER_IN sharing one
-     *   transferId.
-     * - On success increment transfersCompleted. On any BankingException increment
-     *   transfersFailed (and overdraftRejections if it was insufficient funds), then rethrow.
-     *   @Transactional rolls back on RuntimeException, so a half-done transfer is undone.
+     * Moves money between two accounts. It either fully happens or not at all: any failure
+     * throws a RuntimeException, so @Transactional rolls back whatever was written.
      */
     @Transactional
     @Caching(evict = {
@@ -120,7 +111,66 @@ public class AccountService {
             @CacheEvict(cacheNames = ACCOUNTS_CACHE, key = "#toId")
     })
     public TransferResult transfer(UUID fromId, UUID toId, BigDecimal amount) {
-        throw new UnsupportedOperationException("Week 2: transfer not implemented yet");
+        try {
+            var money = validAmount(amount);
+            if (fromId == null || toId == null) {
+                throw new BankingException.InvalidRequest(fromId == null ? "fromAccountId" : "toAccountId",
+                        "Both account IDs are required");
+            }
+            if (fromId.equals(toId)) {
+                throw new BankingException.InvalidRequest("toAccountId", "Cannot transfer to the same account");
+            }
+
+            // Always lock the lower UUID first, so A->B and B->A running together cannot deadlock.
+            Account from;
+            Account to;
+            if (fromId.compareTo(toId) < 0) {
+                from = lockAccount(fromId);
+                to = lockAccount(toId);
+            } else {
+                to = lockAccount(toId);
+                from = lockAccount(fromId);
+            }
+
+            var updatedFrom = accounts.save(from.withBalance(debit(from, money)));
+            var updatedTo = accounts.save(to.withBalance(to.balance().add(money)));
+
+            var transferId = UUID.randomUUID();
+            record(updatedFrom, TransactionType.TRANSFER_OUT, money, transferId);
+            record(updatedTo, TransactionType.TRANSFER_IN, money, transferId);
+
+            transfersCompleted.increment();
+            return new TransferResult(transferId, updatedFrom, updatedTo);
+        } catch (BankingException e) {
+            transfersFailed.increment();
+            throw e;
+        }
+    }
+
+    private static BigDecimal validAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > Money.SCALE) {
+            throw new BankingException.InvalidAmount(amount);
+        }
+        return Money.of(amount);
+    }
+
+    private Account lockAccount(UUID id) {
+        return accounts.findByIdForUpdate(id).orElseThrow(() -> new BankingException.AccountNotFound(id));
+    }
+
+    /** The new balance after taking money out, or InsufficientFunds if it would go below zero. */
+    private BigDecimal debit(Account account, BigDecimal money) {
+        var newBalance = account.balance().subtract(money);
+        if (newBalance.signum() < 0) {
+            overdraftRejections.increment();
+            throw new BankingException.InsufficientFunds(account.id());
+        }
+        return newBalance;
+    }
+
+    private void record(Account account, TransactionType type, BigDecimal money, UUID transferId) {
+        transactions.save(Transaction.of(account.id(), type, money, account.balance(), transferId,
+                clock.instant().truncatedTo(ChronoUnit.MICROS)));
     }
 
     public record TransferResult(UUID transferId, Account from, Account to) {

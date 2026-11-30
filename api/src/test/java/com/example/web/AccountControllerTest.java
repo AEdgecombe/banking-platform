@@ -88,4 +88,47 @@ class AccountControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
     }
+
+    @Test
+    void deposit_returnsUpdatedAccount() throws Exception {
+        var id = UUID.randomUUID();
+        var account = new Account(id, "Ada", new BigDecimal("12.50"), Instant.parse("2026-01-01T09:00:00Z"));
+        when(service.deposit(id, new BigDecimal("12.50"))).thenReturn(account);
+
+        mvc.perform(post("/api/accounts/{id}/deposits", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"12.50\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(12.50));
+    }
+
+    @Test
+    void transfer_returnsTransferIdAndBothAccounts() throws Exception {
+        var now = Instant.parse("2026-01-01T09:00:00Z");
+        var from = new Account(UUID.randomUUID(), "Ada", new BigDecimal("70.00"), now);
+        var to = new Account(UUID.randomUUID(), "Grace", new BigDecimal("30.00"), now);
+        var transferId = UUID.randomUUID();
+        when(service.transfer(from.id(), to.id(), new BigDecimal("30.00")))
+                .thenReturn(new AccountService.TransferResult(transferId, from, to));
+
+        mvc.perform(post("/api/transfers").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fromAccountId":"%s","toAccountId":"%s","amount":"30.00"}
+                                """.formatted(from.id(), to.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transferId").value(transferId.toString()))
+                .andExpect(jsonPath("$.from.balance").value(70.00))
+                .andExpect(jsonPath("$.to.balance").value(30.00));
+    }
+
+    @Test
+    void invalidAmount_returns400WithField() throws Exception {
+        var id = UUID.randomUUID();
+        when(service.deposit(eq(id), any())).thenThrow(new BankingException.InvalidAmount(new BigDecimal("-1")));
+
+        mvc.perform(post("/api/accounts/{id}/deposits", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"-1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_AMOUNT"))
+                .andExpect(jsonPath("$.field").value("amount"));
+    }
 }

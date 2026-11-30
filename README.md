@@ -2,7 +2,16 @@
 
 A small banking backend built as three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. It grows over ten weeks into microservices on AWS, deployed with Terraform and TeamCity and monitored in Grafana. The full plan is in [docs/roadmap.md](docs/roadmap.md).
 
-**Current state:** weeks 1 to 4 are scaffolded. Deposit, withdraw and transfer are not implemented yet. Their spec is the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java), which stay `@Disabled` until the rules are written. Until then those endpoints return `501 NOT_IMPLEMENTED`.
+**Current state:** weeks 1 to 4 are complete. You can open accounts, deposit, withdraw, transfer and view transaction history through the CLI or the REST API. Transfers are atomic and lock both accounts in a fixed order, so opposite transfers running at the same time cannot deadlock. The rules are specified by the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java).
+
+## Running locally
+
+```bash
+docker compose up -d                       # PostgreSQL and Redis
+mvn clean verify                           # unit + integration tests (needs Docker)
+java -jar api/target/banking-api.jar       # API on :8080, Swagger UI at /swagger-ui.html
+java -jar cli/target/banking-cli.jar       # CLI; set BANKING_API_URL to point elsewhere
+```
 
 ## Architecture
 

@@ -2,15 +2,17 @@
 
 A small banking backend in three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. Over ten weeks it turns into microservices on AWS, built by TeamCity, deployed with Terraform and watched in Grafana. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
-Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
+Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
 
 ## Run it
 
 You need JDK 21, Maven and Docker.
 
 ```bash
+cp .env.example .env                   # then set BANKING_JWT_SECRET (openssl rand -base64 48)
 docker compose up -d                   # PostgreSQL and Redis
 mvn clean verify                       # all tests; integration tests start their own containers
+set -a; . ./.env; set +a               # load the settings into this shell
 java -jar api/target/banking-api.jar   # API on :8080, Swagger UI at /swagger-ui.html
 java -jar cli/target/banking-cli.jar   # set BANKING_API_URL if the API isn't on localhost:8080
 ```

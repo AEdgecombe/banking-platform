@@ -1,7 +1,9 @@
 package com.example;
 
+import com.example.model.Role;
 import com.example.web.ApiModels.AccountResponse;
 import com.example.web.ApiModels.ErrorResponse;
+import com.example.web.ApiModels.LoginResponse;
 import com.example.web.ApiModels.TransactionResponse;
 import com.example.web.ApiModels.TransferResponse;
 import org.junit.jupiter.api.Test;
@@ -10,7 +12,11 @@ import org.springframework.boot.test.autoconfigure.actuate.observability.AutoCon
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -28,11 +34,14 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Full stack: HTTP -> service -> PostgreSQL, with Redis caching. Needs Docker.
+ * Full stack: HTTP -> security -> service -> PostgreSQL, with Redis caching. Needs Docker.
  * Spring Boot turns metrics export off in tests by default, which would hide
  * /actuator/prometheus, so this test switches it back on.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "banking.jwt.secret=integration-test-secret-at-least-32-characters",
+        "banking.admin.username=root",
+        "banking.admin.password=admin password"})
 @AutoConfigureObservability(tracing = false)
 @Testcontainers
 class BankingApplicationIT {
@@ -49,16 +58,125 @@ class BankingApplicationIT {
     TestRestTemplate http;
 
     @Test
-    void openThenFetchAccount_twiceSoTheSecondReadComesFromRedis() {
-        var created = http.postForEntity("/api/accounts", Map.of("ownerName", "Ada"), AccountResponse.class);
+    void registerLoginThenFetchAccount_twiceSoTheSecondReadComesFromRedis() {
+        var ada = newCustomer();
+        var created = call(ada, HttpMethod.POST, "/api/accounts", Map.of("ownerName", "Ada"), AccountResponse.class);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         var id = created.getBody().id();
 
-        var first = http.getForObject("/api/accounts/{id}", AccountResponse.class, id);
-        var second = http.getForObject("/api/accounts/{id}", AccountResponse.class, id);
+        var first = call(ada, HttpMethod.GET, "/api/accounts/" + id, null, AccountResponse.class).getBody();
+        var second = call(ada, HttpMethod.GET, "/api/accounts/" + id, null, AccountResponse.class).getBody();
 
         assertThat(first).isEqualTo(created.getBody());
         assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void noTokenOrTamperedToken_is401() {
+        assertThat(http.getForEntity("/api/accounts", ErrorResponse.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        var tampered = newCustomer() + "x";
+        var response = call(tampered, HttpMethod.GET, "/api/accounts", null, ErrorResponse.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody().code()).isEqualTo("UNAUTHORIZED");
+    }
+
+    @Test
+    void wrongPassword_is401WithCode() {
+        var username = "user" + UUID.randomUUID().toString().substring(0, 8);
+        http.postForEntity("/api/auth/register", Map.of("username", username, "password", "correct horse"), Map.class);
+
+        var response = http.postForEntity("/api/auth/login",
+                Map.of("username", username, "password", "wrong horse"), ErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody().code()).isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void depositThenRead_evictsCachedBalance() {
+        var ada = newCustomer();
+        var id = open(ada, "Ada");
+        balance(ada, id); // warm the cache
+
+        deposit(ada, id, "25.50");
+
+        assertThat(balance(ada, id)).isEqualByComparingTo("25.50");
+    }
+
+    @Test
+    void transferMovesMoneyAndShowsInBothHistories() {
+        var ada = newCustomer();
+        var from = open(ada, "Ada");
+        var to = open(ada, "Ada savings");
+        deposit(ada, from, "100.00");
+
+        var result = call(ada, HttpMethod.POST, "/api/transfers",
+                Map.of("fromAccountId", from, "toAccountId", to, "amount", "40.00"), TransferResponse.class).getBody();
+
+        assertThat(balance(ada, from)).isEqualByComparingTo("60.00");
+        assertThat(balance(ada, to)).isEqualByComparingTo("40.00");
+        var toHistory = call(ada, HttpMethod.GET, "/api/accounts/" + to + "/transactions", null,
+                TransactionResponse[].class).getBody();
+        assertThat(toHistory).singleElement()
+                .satisfies(tx -> assertThat(tx.transferId()).isEqualTo(result.transferId()));
+    }
+
+    @Test
+    void bootstrapAdminCanLogIn() {
+        var response = http.postForEntity("/api/auth/login",
+                Map.of("username", "root", "password", "admin password"), LoginResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().user().role()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void overdraftIsRejectedWith422AndChangesNothing() {
+        var ada = newCustomer();
+        var from = open(ada, "Ada");
+        var to = open(ada, "Ada savings");
+        deposit(ada, from, "10.00");
+
+        var response = call(ada, HttpMethod.POST, "/api/transfers",
+                Map.of("fromAccountId", from, "toAccountId", to, "amount", "10.01"), ErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(response.getBody().code()).isEqualTo("INSUFFICIENT_FUNDS");
+        assertThat(balance(ada, from)).isEqualByComparingTo("10.00");
+        assertThat(balance(ada, to)).isEqualByComparingTo("0.00");
+    }
+
+    /** Opposite transfers at the same time would deadlock without a fixed lock order. */
+    @Test
+    void concurrentOppositeTransfers_allSucceedAndConserveMoney() throws Exception {
+        var ada = newCustomer();
+        var a = open(ada, "A");
+        var b = open(ada, "B");
+        deposit(ada, a, "1000.00");
+        deposit(ada, b, "1000.00");
+
+        var pool = Executors.newFixedThreadPool(8);
+        try {
+            var futures = new ArrayList<Future<HttpStatus>>();
+            for (int i = 0; i < 40; i++) {
+                var from = i % 2 == 0 ? a : b;
+                var to = i % 2 == 0 ? b : a;
+                Callable<HttpStatus> transfer = () -> HttpStatus.valueOf(call(ada, HttpMethod.POST, "/api/transfers",
+                        Map.of("fromAccountId", from, "toAccountId", to, "amount", "1.00"), String.class)
+                        .getStatusCode().value());
+                futures.add(pool.submit(transfer));
+            }
+            for (var f : futures) {
+                assertThat(f.get(30, TimeUnit.SECONDS)).isEqualTo(HttpStatus.OK);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(balance(ada, a)).isEqualByComparingTo("1000.00");
+        assertThat(balance(ada, b)).isEqualByComparingTo("1000.00");
     }
 
     @Test
@@ -76,93 +194,43 @@ class BankingApplicationIT {
         var response = http.getForEntity("/v3/api-docs", String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("/api/transfers");
+        assertThat(response.getBody()).contains("/api/transfers").contains("/api/auth/login");
     }
 
-    @Test
-    void depositThenRead_evictsCachedBalance() {
-        var id = open("Ada");
-        http.getForObject("/api/accounts/{id}", AccountResponse.class, id); // warm the cache
-
-        var deposited = http.postForEntity("/api/accounts/{id}/deposits", Map.of("amount", "25.50"),
-                AccountResponse.class, id);
-
-        assertThat(deposited.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(balance(id)).isEqualByComparingTo("25.50");
+    /** Registers a fresh customer and returns their token. */
+    private String newCustomer() {
+        var username = "user" + UUID.randomUUID().toString().substring(0, 8);
+        var registered = http.postForEntity("/api/auth/register",
+                Map.of("username", username, "password", "correct horse"), Map.class);
+        assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return login(username, "correct horse");
     }
 
-    @Test
-    void transferMovesMoneyAndShowsInBothHistories() {
-        var from = open("Ada");
-        var to = open("Grace");
-        deposit(from, "100.00");
-
-        var result = http.postForObject("/api/transfers",
-                Map.of("fromAccountId", from, "toAccountId", to, "amount", "40.00"), TransferResponse.class);
-
-        assertThat(balance(from)).isEqualByComparingTo("60.00");
-        assertThat(balance(to)).isEqualByComparingTo("40.00");
-        var toHistory = http.getForObject("/api/accounts/{id}/transactions", TransactionResponse[].class, to);
-        assertThat(toHistory).singleElement()
-                .satisfies(tx -> assertThat(tx.transferId()).isEqualTo(result.transferId()));
+    private String login(String username, String password) {
+        var response = http.postForEntity("/api/auth/login",
+                Map.of("username", username, "password", password), LoginResponse.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody().token();
     }
 
-    @Test
-    void overdraftIsRejectedWith422AndChangesNothing() {
-        var from = open("Ada");
-        var to = open("Grace");
-        deposit(from, "10.00");
-
-        var response = http.postForEntity("/api/transfers",
-                Map.of("fromAccountId", from, "toAccountId", to, "amount", "10.01"), ErrorResponse.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(response.getBody().code()).isEqualTo("INSUFFICIENT_FUNDS");
-        assertThat(balance(from)).isEqualByComparingTo("10.00");
-        assertThat(balance(to)).isEqualByComparingTo("0.00");
+    private <T> ResponseEntity<T> call(String token, HttpMethod method, String path, Object body, Class<T> type) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return http.exchange(path, method, new HttpEntity<>(body, headers), type);
     }
 
-    /** Opposite transfers at the same time would deadlock without a fixed lock order. */
-    @Test
-    void concurrentOppositeTransfers_allSucceedAndConserveMoney() throws Exception {
-        var a = open("Ada");
-        var b = open("Grace");
-        deposit(a, "1000.00");
-        deposit(b, "1000.00");
-
-        var pool = Executors.newFixedThreadPool(8);
-        try {
-            var futures = new ArrayList<Future<HttpStatus>>();
-            for (int i = 0; i < 40; i++) {
-                var from = i % 2 == 0 ? a : b;
-                var to = i % 2 == 0 ? b : a;
-                Callable<HttpStatus> call = () -> HttpStatus.valueOf(http.postForEntity("/api/transfers",
-                        Map.of("fromAccountId", from, "toAccountId", to, "amount", "1.00"), String.class)
-                        .getStatusCode().value());
-                futures.add(pool.submit(call));
-            }
-            for (var f : futures) {
-                assertThat(f.get(30, TimeUnit.SECONDS)).isEqualTo(HttpStatus.OK);
-            }
-        } finally {
-            pool.shutdownNow();
-        }
-
-        assertThat(balance(a)).isEqualByComparingTo("1000.00");
-        assertThat(balance(b)).isEqualByComparingTo("1000.00");
+    private UUID open(String token, String ownerName) {
+        return call(token, HttpMethod.POST, "/api/accounts", Map.of("ownerName", ownerName), AccountResponse.class)
+                .getBody().id();
     }
 
-    private UUID open(String owner) {
-        return http.postForObject("/api/accounts", Map.of("ownerName", owner), AccountResponse.class).id();
-    }
-
-    private void deposit(UUID id, String amount) {
-        var response = http.postForEntity("/api/accounts/{id}/deposits", Map.of("amount", amount),
-                AccountResponse.class, id);
+    private void deposit(String token, UUID id, String amount) {
+        var response = call(token, HttpMethod.POST, "/api/accounts/" + id + "/deposits",
+                Map.of("amount", amount), AccountResponse.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    private BigDecimal balance(UUID id) {
-        return http.getForObject("/api/accounts/{id}", AccountResponse.class, id).balance();
+    private BigDecimal balance(String token, UUID id) {
+        return call(token, HttpMethod.GET, "/api/accounts/" + id, null, AccountResponse.class).getBody().balance();
     }
 }

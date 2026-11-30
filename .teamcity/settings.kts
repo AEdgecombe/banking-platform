@@ -37,10 +37,9 @@ object BuildAndTest : BuildType({
             name = "mvn clean verify"
             goals = "clean verify"
             runnerArgs = "-B -ntp"
-            // Build inside a JDK 21 image so the agent's own JDK does not matter.
-            // The Docker socket is passed through so Testcontainers can start PostgreSQL and Redis.
-            dockerImage = "maven:3.9-eclipse-temurin-21"
-            dockerRunParameters = "-v /var/run/docker.sock:/var/run/docker.sock"
+            // Runs on the agent itself (its image ships JDK 21), not in a dockerImage: the
+            // agent is a container, and the Docker wrapper would mount agent paths that do
+            // not exist on the host. Testcontainers uses the agent's Docker socket instead.
         }
     }
 

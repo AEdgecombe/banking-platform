@@ -14,7 +14,7 @@ docker compose up -d                   # PostgreSQL and Redis
 mvn clean verify                       # all tests; integration tests start their own containers
 set -a; . ./.env; set +a               # load the settings into this shell
 java -jar api/target/banking-api.jar   # API on :8080, Swagger UI at /swagger-ui.html
-java -jar cli/target/banking-cli.jar   # set BANKING_API_URL if the API isn't on localhost:8080
+java -jar cli/target/banking-cli.jar   # log in or register first; BANKING_API_URL if not localhost:8080
 ```
 
 ## CI

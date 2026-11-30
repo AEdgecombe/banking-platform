@@ -1,5 +1,6 @@
 package com.example.cli;
 
+import java.io.Console;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
@@ -16,32 +17,63 @@ public class BankingCli {
     private final ApiClient api;
     private final Scanner in;
     private final PrintStream out;
+    private final Console console; // null when not attached to a terminal, e.g. in tests
 
-    public BankingCli(ApiClient api, InputStream in, PrintStream out) {
+    public BankingCli(ApiClient api, InputStream in, PrintStream out, Console console) {
         this.api = api;
         this.in = new Scanner(in);
         this.out = out;
+        this.console = console;
     }
 
     public static void main(String[] args) {
         var baseUrl = System.getenv().getOrDefault("BANKING_API_URL", "http://localhost:8080");
-        new BankingCli(new ApiClient(URI.create(baseUrl)), System.in, System.out).run();
+        new BankingCli(new ApiClient(URI.create(baseUrl)), System.in, System.out, System.console()).run();
     }
 
     public void run() {
         while (true) {
-            printMenu();
+            var loggedIn = api.isLoggedIn();
+            if (loggedIn) {
+                printMenu();
+            } else {
+                printLoginMenu();
+            }
             var choice = prompt("> ");
             if (choice == null || choice.equals("0")) {
                 return;
             }
             try {
-                handle(choice);
+                if (loggedIn) {
+                    handle(choice);
+                } else {
+                    handleLogin(choice);
+                }
             } catch (ApiException e) {
                 out.println("Error [" + e.code() + "]: " + e.getMessage());
+                if (e.status() == 401 && loggedIn) {
+                    out.println("Your session has ended. Log in again.");
+                }
             } catch (IllegalArgumentException e) {
                 out.println("Invalid input: " + e.getMessage());
             }
+        }
+    }
+
+    private void handleLogin(String choice) {
+        switch (choice) {
+            case "1" -> {
+                var user = api.login(prompt("Username: "), promptPassword());
+                out.println("Logged in as " + user.username() + " (" + user.role() + ")");
+            }
+            case "2" -> {
+                var username = prompt("Username: ");
+                var password = promptPassword();
+                api.register(username, password);
+                var user = api.login(username, password);
+                out.println("Registered and logged in as " + user.username());
+            }
+            default -> out.println("Unknown option");
         }
     }
 
@@ -56,19 +88,30 @@ public class BankingCli {
                 var result = api.transfer(readId("From account ID: "), readId("To account ID: "), readAmount());
                 out.println("Transfer " + result.transferId());
                 printAccount(result.from());
-                printAccount(result.to());
+                if (result.to() != null) {
+                    printAccount(result.to());
+                }
             }
             case "7" -> api.history(readId("Account ID: ")).forEach(tx -> out.printf(
                     "%s  %-12s %10s  balance %10s%n", tx.createdAt(), tx.type(), tx.amount(), tx.balanceAfter()));
+            case "8" -> {
+                api.logout();
+                out.println("Logged out");
+            }
             default -> out.println("Unknown option");
         }
+    }
+
+    private void printLoginMenu() {
+        out.println();
+        out.println("1 Log in   2 Register   0 Quit");
     }
 
     private void printMenu() {
         out.println();
         out.println("1 Open account   2 List accounts   3 Show account");
         out.println("4 Deposit        5 Withdraw        6 Transfer");
-        out.println("7 History        0 Quit");
+        out.println("7 History        8 Log out         0 Quit");
     }
 
     private void printAccount(ApiClient.AccountView a) {
@@ -86,6 +129,15 @@ public class BankingCli {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("not a number");
         }
+    }
+
+    /** Hidden input on a real terminal; a plain line otherwise. */
+    private String promptPassword() {
+        if (console != null) {
+            var chars = console.readPassword("Password: ");
+            return chars == null ? null : new String(chars);
+        }
+        return prompt("Password: ");
     }
 
     private String prompt(String label) {

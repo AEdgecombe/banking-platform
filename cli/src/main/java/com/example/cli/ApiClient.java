@@ -26,6 +26,8 @@ public class ApiClient {
 
     private final URI baseUri;
     private final HttpClient http;
+    // Held in memory only, never written to disk. Lost when the CLI exits.
+    private String token;
     private final ObjectMapper json = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
@@ -33,6 +35,26 @@ public class ApiClient {
     public ApiClient(URI baseUri) {
         this.baseUri = baseUri;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    }
+
+    public UserView register(String username, String password) {
+        return post("/api/auth/register", Map.of("username", username, "password", password), type(UserView.class));
+    }
+
+    /** Logs in and keeps the token for every later request. */
+    public UserView login(String username, String password) {
+        LoginView login = post("/api/auth/login", Map.of("username", username, "password", password),
+                type(LoginView.class));
+        token = login.token();
+        return login.user();
+    }
+
+    public boolean isLoggedIn() {
+        return token != null;
+    }
+
+    public void logout() {
+        token = null;
     }
 
     public AccountView openAccount(String ownerName) {
@@ -65,13 +87,13 @@ public class ApiClient {
     }
 
     private <T> T get(String path, JavaType type) {
-        var request = HttpRequest.newBuilder(baseUri.resolve(path)).GET().build();
+        var request = authorised(HttpRequest.newBuilder(baseUri.resolve(path))).GET().build();
         return readBody(send(request), type);
     }
 
     private <T> T post(String path, Object body, JavaType type) {
         try {
-            var request = HttpRequest.newBuilder(baseUri.resolve(path))
+            var request = authorised(HttpRequest.newBuilder(baseUri.resolve(path)))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                     .build();
@@ -81,9 +103,16 @@ public class ApiClient {
         }
     }
 
+    private HttpRequest.Builder authorised(HttpRequest.Builder builder) {
+        return token == null ? builder : builder.header("Authorization", "Bearer " + token);
+    }
+
     private HttpResponse<String> send(HttpRequest request) {
         try {
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401) {
+                token = null; // expired or rejected: force a fresh login
+            }
             if (response.statusCode() >= 400) {
                 throw toApiException(response);
             }
@@ -121,6 +150,12 @@ public class ApiClient {
         }
     }
 
+    public record UserView(UUID id, String username, String role) {
+    }
+
+    record LoginView(String token, Instant expiresAt, UserView user) {
+    }
+
     public record AccountView(UUID id, String ownerName, BigDecimal balance, Instant createdAt) {
     }
 
@@ -128,6 +163,7 @@ public class ApiClient {
                                   UUID transferId, Instant createdAt) {
     }
 
+    /** to is null when the receiving account belongs to someone else. */
     public record TransferView(UUID transferId, AccountView from, AccountView to) {
     }
 

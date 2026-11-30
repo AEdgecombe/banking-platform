@@ -1,0 +1,13 @@
+# Secret scanning (TeamCity "Security scan" build). Default gitleaks rules plus one allowlist.
+[extend]
+useDefault = true
+
+# The fixed JWT signing secrets in the tests. Matched on the line itself, so a real secret
+# anywhere else, test folder included, is still reported.
+[[allowlists]]
+description = "Test-only JWT secrets"
+regexTarget = "line"
+regexes = [
+  '''"banking\.jwt\.secret=integration-test-secret-at-least-32-characters"''',
+  '''TEST_SECRET = "test-secret-that-is-at-least-32-characters-long"''',
+]

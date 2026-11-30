@@ -19,7 +19,7 @@ java -jar cli/target/banking-cli.jar   # log in or register first; BANKING_API_U
 
 ## CI
 
-TeamCity runs `mvn clean verify` on every push. The pipeline is defined in [.teamcity/settings.kts](.teamcity/settings.kts). To run the server and agent locally:
+TeamCity runs `mvn clean verify` on every push. A nightly "Security scan" build runs gitleaks over the git history and OWASP Dependency-Check over the dependencies (`mvn -Psecurity-scan -DskipTests verify`, needs `NVD_API_KEY`). The pipeline is defined in [.teamcity/settings.kts](.teamcity/settings.kts). To run the server and agent locally:
 
 ```bash
 docker compose -f ci/teamcity/docker-compose.yml up -d   # then open http://localhost:8111

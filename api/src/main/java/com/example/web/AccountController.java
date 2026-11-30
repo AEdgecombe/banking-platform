@@ -1,6 +1,8 @@
 package com.example.web;
 
+import com.example.service.AccountAccess;
 import com.example.service.AccountService;
+import com.example.service.Caller;
 import com.example.web.ApiModels.AccountResponse;
 import com.example.web.ApiModels.AmountRequest;
 import com.example.web.ApiModels.OpenAccountRequest;
@@ -25,47 +27,54 @@ import java.util.UUID;
 public class AccountController {
 
     private final AccountService service;
+    private final AccountAccess access;
 
-    public AccountController(AccountService service) {
+    public AccountController(AccountService service, AccountAccess access) {
         this.service = service;
+        this.access = access;
     }
 
     @PostMapping("/accounts")
-    public ResponseEntity<AccountResponse> open(@Valid @RequestBody OpenAccountRequest request) {
-        var account = AccountResponse.from(service.openAccount(request.ownerName()));
+    public ResponseEntity<AccountResponse> open(Caller caller, @Valid @RequestBody OpenAccountRequest request) {
+        var account = AccountResponse.from(service.openAccount(caller.userId(), request.ownerName()));
         var location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(account.id()).toUri();
         return ResponseEntity.created(location).body(account);
     }
 
     @GetMapping("/accounts")
-    public List<AccountResponse> list() {
-        return service.listAccounts().stream().map(AccountResponse::from).toList();
+    public List<AccountResponse> list(Caller caller) {
+        return access.visibleAccounts(caller).stream().map(AccountResponse::from).toList();
     }
 
     @GetMapping("/accounts/{id}")
-    public AccountResponse get(@PathVariable UUID id) {
-        return AccountResponse.from(service.getAccount(id));
+    public AccountResponse get(Caller caller, @PathVariable UUID id) {
+        return AccountResponse.from(access.require(caller, id));
     }
 
     @PostMapping("/accounts/{id}/deposits")
-    public AccountResponse deposit(@PathVariable UUID id, @Valid @RequestBody AmountRequest request) {
+    public AccountResponse deposit(Caller caller, @PathVariable UUID id, @Valid @RequestBody AmountRequest request) {
+        access.require(caller, id);
         return AccountResponse.from(service.deposit(id, request.amount()));
     }
 
     @PostMapping("/accounts/{id}/withdrawals")
-    public AccountResponse withdraw(@PathVariable UUID id, @Valid @RequestBody AmountRequest request) {
+    public AccountResponse withdraw(Caller caller, @PathVariable UUID id, @Valid @RequestBody AmountRequest request) {
+        access.require(caller, id);
         return AccountResponse.from(service.withdraw(id, request.amount()));
     }
 
     @GetMapping("/accounts/{id}/transactions")
-    public List<TransactionResponse> history(@PathVariable UUID id) {
+    public List<TransactionResponse> history(Caller caller, @PathVariable UUID id) {
+        access.require(caller, id);
         return service.history(id).stream().map(TransactionResponse::from).toList();
     }
 
+    /** Money can go to anyone's account, but only out of the caller's own. */
     @PostMapping("/transfers")
-    public TransferResponse transfer(@Valid @RequestBody TransferRequest request) {
-        return TransferResponse.from(
-                service.transfer(request.fromAccountId(), request.toAccountId(), request.amount()));
+    public TransferResponse transfer(Caller caller, @Valid @RequestBody TransferRequest request) {
+        access.require(caller, request.fromAccountId());
+        var result = service.transfer(request.fromAccountId(), request.toAccountId(), request.amount());
+        return TransferResponse.from(result, access.canSee(caller, result.to()));
     }
 }

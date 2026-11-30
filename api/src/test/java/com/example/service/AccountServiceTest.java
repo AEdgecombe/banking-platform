@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AccountServiceTest {
 
+    private static final UUID OWNER = UUID.randomUUID();
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T09:00:00Z"), ZoneOffset.UTC);
 
     private InMemoryAccountRepository accounts;
@@ -41,9 +43,10 @@ class AccountServiceTest {
 
     @Test
     void openAccount_startsAtZero() {
-        Account account = service.openAccount("  Ada Lovelace ");
+        Account account = service.openAccount(OWNER, "  Ada Lovelace ");
 
         assertThat(account.ownerName()).isEqualTo("Ada Lovelace");
+        assertThat(account.ownerId()).isEqualTo(OWNER);
         assertThat(account.balance()).isEqualTo(Money.ZERO);
         assertThat(account.createdAt()).isEqualTo(clock.instant());
         assertThat(accounts.findById(account.id())).contains(account);
@@ -51,7 +54,7 @@ class AccountServiceTest {
 
     @Test
     void openAccount_rejectsBlankOwner() {
-        assertThatThrownBy(() -> service.openAccount(" "))
+        assertThatThrownBy(() -> service.openAccount(OWNER, " "))
                 .isInstanceOf(BankingException.InvalidRequest.class);
     }
 
@@ -67,7 +70,7 @@ class AccountServiceTest {
 
         @Test
         void deposit_increasesBalanceAndRecordsTransaction() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
 
             var updated = service.deposit(account.id(), Money.of("100.00"));
 
@@ -83,7 +86,7 @@ class AccountServiceTest {
         @ParameterizedTest
         @ValueSource(strings = {"0", "-1.00", "0.001"})
         void deposit_rejectsInvalidAmounts(String amount) {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
 
             assertThatThrownBy(() -> service.deposit(account.id(), new BigDecimal(amount)))
                     .isInstanceOf(BankingException.InvalidAmount.class);
@@ -92,7 +95,7 @@ class AccountServiceTest {
 
         @Test
         void withdraw_cannotOverdraw() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
             service.deposit(account.id(), Money.of("50.00"));
 
             assertThatThrownBy(() -> service.withdraw(account.id(), Money.of("50.01")))
@@ -104,7 +107,7 @@ class AccountServiceTest {
 
         @Test
         void withdraw_exactBalanceLeavesZero() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
             service.deposit(account.id(), Money.of("50.00"));
 
             assertThat(service.withdraw(account.id(), Money.of("50.00")).balance()).isEqualTo(Money.ZERO);
@@ -112,8 +115,8 @@ class AccountServiceTest {
 
         @Test
         void transfer_movesMoneyAndLinksBothSides() {
-            var from = service.openAccount("Ada");
-            var to = service.openAccount("Grace");
+            var from = service.openAccount(OWNER, "Ada");
+            var to = service.openAccount(OWNER, "Grace");
             service.deposit(from.id(), Money.of("100.00"));
 
             var result = service.transfer(from.id(), to.id(), Money.of("30.00"));
@@ -135,8 +138,8 @@ class AccountServiceTest {
 
         @Test
         void transfer_insufficientFunds_changesNothing() {
-            var from = service.openAccount("Ada");
-            var to = service.openAccount("Grace");
+            var from = service.openAccount(OWNER, "Ada");
+            var to = service.openAccount(OWNER, "Grace");
             service.deposit(from.id(), Money.of("10.00"));
 
             assertThatThrownBy(() -> service.transfer(from.id(), to.id(), Money.of("10.01")))
@@ -150,7 +153,7 @@ class AccountServiceTest {
 
         @Test
         void transfer_toSameAccount_isRejected() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
             service.deposit(account.id(), Money.of("10.00"));
 
             assertThatThrownBy(() -> service.transfer(account.id(), account.id(), Money.of("1.00")))
@@ -159,7 +162,7 @@ class AccountServiceTest {
 
         @Test
         void transfer_unknownTarget_changesNothing() {
-            var from = service.openAccount("Ada");
+            var from = service.openAccount(OWNER, "Ada");
             service.deposit(from.id(), Money.of("10.00"));
 
             assertThatThrownBy(() -> service.transfer(from.id(), UUID.randomUUID(), Money.of("1.00")))
@@ -175,7 +178,7 @@ class AccountServiceTest {
 
         @Test
         void deposit_nullAmount_isRejected() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
 
             assertThatThrownBy(() -> service.deposit(account.id(), null))
                     .isInstanceOf(BankingException.InvalidAmount.class);
@@ -183,7 +186,7 @@ class AccountServiceTest {
 
         @Test
         void deposit_acceptsTrailingZerosBeyondTwoPlaces() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
 
             assertThat(service.deposit(account.id(), new BigDecimal("1.500")).balance())
                     .isEqualTo(Money.of("1.50"));
@@ -192,7 +195,7 @@ class AccountServiceTest {
         @ParameterizedTest
         @ValueSource(strings = {"0", "-1.00", "0.001"})
         void withdraw_rejectsInvalidAmounts(String amount) {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
             service.deposit(account.id(), Money.of("10.00"));
 
             assertThatThrownBy(() -> service.withdraw(account.id(), new BigDecimal(amount)))
@@ -202,7 +205,7 @@ class AccountServiceTest {
 
         @Test
         void withdraw_recordsTransactionWithBalanceAfter() {
-            var account = service.openAccount("Ada");
+            var account = service.openAccount(OWNER, "Ada");
             service.deposit(account.id(), Money.of("50.00"));
 
             service.withdraw(account.id(), Money.of("20.00"));
@@ -218,8 +221,8 @@ class AccountServiceTest {
 
         @Test
         void transfer_insufficientFunds_countsAsOverdraftRejection() {
-            var from = service.openAccount("Ada");
-            var to = service.openAccount("Grace");
+            var from = service.openAccount(OWNER, "Ada");
+            var to = service.openAccount(OWNER, "Grace");
 
             assertThatThrownBy(() -> service.transfer(from.id(), to.id(), Money.of("0.01")))
                     .isInstanceOf(BankingException.InsufficientFunds.class);
@@ -230,8 +233,8 @@ class AccountServiceTest {
 
         @Test
         void transfer_invalidAmount_countsAsFailed() {
-            var from = service.openAccount("Ada");
-            var to = service.openAccount("Grace");
+            var from = service.openAccount(OWNER, "Ada");
+            var to = service.openAccount(OWNER, "Grace");
 
             assertThatThrownBy(() -> service.transfer(from.id(), to.id(), Money.of("-5.00")))
                     .isInstanceOf(BankingException.InvalidAmount.class);
@@ -240,8 +243,8 @@ class AccountServiceTest {
 
         @Test
         void transfer_worksInBothLockOrders() {
-            var a = service.openAccount("Ada");
-            var b = service.openAccount("Grace");
+            var a = service.openAccount(OWNER, "Ada");
+            var b = service.openAccount(OWNER, "Grace");
             service.deposit(a.id(), Money.of("10.00"));
             service.deposit(b.id(), Money.of("10.00"));
 

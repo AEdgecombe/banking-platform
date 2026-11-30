@@ -1,6 +1,5 @@
 package com.example;
 
-import com.example.model.Role;
 import com.example.web.ApiModels.AccountResponse;
 import com.example.web.ApiModels.ErrorResponse;
 import com.example.web.ApiModels.LoginResponse;
@@ -95,6 +94,21 @@ class BankingApplicationIT {
     }
 
     @Test
+    void customerCannotSeeSomeoneElsesAccount_butAdminCan() {
+        var ada = newCustomer();
+        var grace = newCustomer();
+        var adasAccount = open(ada, "Ada");
+
+        assertThat(call(grace, HttpMethod.GET, "/api/accounts/" + adasAccount, null, ErrorResponse.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(call(grace, HttpMethod.GET, "/api/accounts", null, AccountResponse[].class).getBody()).isEmpty();
+
+        var admin = login("root", "admin password");
+        assertThat(call(admin, HttpMethod.GET, "/api/accounts/" + adasAccount, null, AccountResponse.class)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void depositThenRead_evictsCachedBalance() {
         var ada = newCustomer();
         var id = open(ada, "Ada");
@@ -106,30 +120,38 @@ class BankingApplicationIT {
     }
 
     @Test
-    void transferMovesMoneyAndShowsInBothHistories() {
+    void transferToAnotherCustomer_movesMoneyButHidesTheirAccount() {
         var ada = newCustomer();
+        var grace = newCustomer();
         var from = open(ada, "Ada");
-        var to = open(ada, "Ada savings");
+        var to = open(grace, "Grace");
         deposit(ada, from, "100.00");
 
         var result = call(ada, HttpMethod.POST, "/api/transfers",
                 Map.of("fromAccountId", from, "toAccountId", to, "amount", "40.00"), TransferResponse.class).getBody();
 
-        assertThat(balance(ada, from)).isEqualByComparingTo("60.00");
-        assertThat(balance(ada, to)).isEqualByComparingTo("40.00");
-        var toHistory = call(ada, HttpMethod.GET, "/api/accounts/" + to + "/transactions", null,
+        assertThat(result.from().balance()).isEqualByComparingTo("60.00");
+        assertThat(result.to()).isNull();
+        assertThat(balance(grace, to)).isEqualByComparingTo("40.00");
+        var graceHistory = call(grace, HttpMethod.GET, "/api/accounts/" + to + "/transactions", null,
                 TransactionResponse[].class).getBody();
-        assertThat(toHistory).singleElement()
+        assertThat(graceHistory).singleElement()
                 .satisfies(tx -> assertThat(tx.transferId()).isEqualTo(result.transferId()));
     }
 
     @Test
-    void bootstrapAdminCanLogIn() {
-        var response = http.postForEntity("/api/auth/login",
-                Map.of("username", "root", "password", "admin password"), LoginResponse.class);
+    void cannotTransferOutOfSomeoneElsesAccount() {
+        var ada = newCustomer();
+        var grace = newCustomer();
+        var adas = open(ada, "Ada");
+        var graces = open(grace, "Grace");
+        deposit(ada, adas, "10.00");
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().user().role()).isEqualTo(Role.ADMIN);
+        var response = call(grace, HttpMethod.POST, "/api/transfers",
+                Map.of("fromAccountId", adas, "toAccountId", graces, "amount", "5.00"), ErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(balance(ada, adas)).isEqualByComparingTo("10.00");
     }
 
     @Test

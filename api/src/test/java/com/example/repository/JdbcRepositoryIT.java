@@ -23,6 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,6 +39,8 @@ class JdbcRepositoryIT {
     @ServiceConnection
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
 
+    private static final UUID OWNER = UUID.randomUUID();
+
     // Postgres stores microseconds, so truncate before comparing round-tripped values
     private final Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
@@ -52,14 +55,14 @@ class JdbcRepositoryIT {
 
     @Test
     void savesAndReloadsAccount() {
-        var account = accounts.save(Account.open("Ada", now));
+        var account = accounts.save(Account.open(OWNER, "Ada", now));
 
         assertThat(accounts.findById(account.id())).contains(account);
     }
 
     @Test
     void saveTwiceUpdatesBalance() {
-        var account = accounts.save(Account.open("Ada", now));
+        var account = accounts.save(Account.open(OWNER, "Ada", now));
 
         accounts.save(account.withBalance(Money.of("12.34")));
 
@@ -69,7 +72,7 @@ class JdbcRepositoryIT {
 
     @Test
     void databaseRejectsNegativeBalance() {
-        var account = accounts.save(Account.open("Ada", now));
+        var account = accounts.save(Account.open(OWNER, "Ada", now));
 
         assertThatThrownBy(() -> accounts.save(account.withBalance(Money.of("-0.01"))))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -77,7 +80,7 @@ class JdbcRepositoryIT {
 
     @Test
     void historyIsNewestFirst() {
-        var account = accounts.save(Account.open("Ada", now));
+        var account = accounts.save(Account.open(OWNER, "Ada", now));
         var older = Transaction.of(account.id(), TransactionType.DEPOSIT, Money.of("5.00"), Money.of("5.00"),
                 null, now);
         var newer = Transaction.of(account.id(), TransactionType.WITHDRAWAL, Money.of("2.00"), Money.of("3.00"),
@@ -86,6 +89,14 @@ class JdbcRepositoryIT {
         transactions.save(newer);
 
         assertThat(transactions.findByAccountId(account.id())).containsExactly(newer, older);
+    }
+
+    @Test
+    void findsAccountsByOwnerOnly() {
+        var mine = accounts.save(Account.open(OWNER, "Ada", now));
+        accounts.save(Account.open(UUID.randomUUID(), "Grace", now));
+
+        assertThat(accounts.findByOwnerId(OWNER)).containsExactly(mine);
     }
 
     @Test

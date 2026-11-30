@@ -46,6 +46,19 @@ public abstract sealed class BankingException extends RuntimeException {
         }
     }
 
+    public static final class UsernameTaken extends BankingException {
+        public UsernameTaken(String username) {
+            super("USERNAME_TAKEN", "username", "Username " + username + " is already taken");
+        }
+    }
+
+    /** Same message for an unknown user and a wrong password, so logins can't probe usernames. */
+    public static final class InvalidCredentials extends BankingException {
+        public InvalidCredentials() {
+            super("INVALID_CREDENTIALS", null, "Username or password is wrong");
+        }
+    }
+
     public static final class InvalidRequest extends BankingException {
         public InvalidRequest(String field, String message) {
             super("INVALID_REQUEST", field, message);

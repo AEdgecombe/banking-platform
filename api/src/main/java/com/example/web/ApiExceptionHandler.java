@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -31,8 +32,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             case BankingException.InsufficientFunds e -> HttpStatus.UNPROCESSABLE_ENTITY;
             case BankingException.InvalidAmount e -> HttpStatus.BAD_REQUEST;
             case BankingException.InvalidRequest e -> HttpStatus.BAD_REQUEST;
+            case BankingException.UsernameTaken e -> HttpStatus.CONFLICT;
+            case BankingException.InvalidCredentials e -> HttpStatus.UNAUTHORIZED;
         };
         return ResponseEntity.status(status).body(new ErrorResponse(ex.code(), ex.getMessage(), ex.field()));
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthenticated(AuthenticationException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse("UNAUTHORIZED", "Log in first", null));
     }
 
     @ExceptionHandler(Exception.class)

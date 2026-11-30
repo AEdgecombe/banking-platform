@@ -18,6 +18,12 @@ spring:
 banking:
   cors:
     allowed-origins: ${BANKING_CORS_ALLOWED_ORIGINS:}
+  jwt:
+    secret: ${BANKING_JWT_SECRET:}          # required, at least 32 characters; never commit it
+    ttl: ${BANKING_JWT_TTL:15m}
+  admin:                                   # optional: creates this ADMIN on startup if free
+    username: ${BANKING_ADMIN_USERNAME:}
+    password: ${BANKING_ADMIN_PASSWORD:}
 
 management:
   endpoints:

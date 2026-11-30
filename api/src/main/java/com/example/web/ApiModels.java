@@ -1,8 +1,10 @@
 package com.example.web;
 
 import com.example.model.Account;
+import com.example.model.Role;
 import com.example.model.Transaction;
 import com.example.model.TransactionType;
+import com.example.model.User;
 import com.example.service.AccountService.TransferResult;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +25,20 @@ import java.util.UUID;
 public final class ApiModels {
 
     private ApiModels() {
+    }
+
+    public record CredentialsRequest(@NotBlank @Size(max = 50) String username,
+                                     @NotBlank @Size(max = 72) String password) {
+    }
+
+    public record UserResponse(UUID id, String username, Role role) {
+        static UserResponse from(User u) {
+            return new UserResponse(u.id(), u.username(), u.role());
+        }
+    }
+
+    /** Send token back as "Authorization: Bearer <token>" until expiresAt. */
+    public record LoginResponse(String token, Instant expiresAt, UserResponse user) {
     }
 
     public record OpenAccountRequest(@NotBlank @Size(max = 100) String ownerName) {

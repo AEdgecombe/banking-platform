@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,6 +68,44 @@ class ApiClientTest {
 
         assertThatThrownBy(() -> client.listAccounts())
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("UNREACHABLE"));
+    }
+
+    @Test
+    void loginKeepsTokenAndSendsItAsBearer() {
+        stub("/api/auth/login", 200, """
+                {"token":"abc.def.ghi","expiresAt":"2026-01-01T09:15:00Z",
+                 "user":{"id":"%s","username":"ada","role":"CUSTOMER"}}
+                """.formatted(UUID.randomUUID()));
+        var seenAuth = new AtomicReference<String>();
+        server.createContext("/api/accounts", exchange -> {
+            seenAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            var bytes = "[]".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (var os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+
+        var user = client.login("ada", "correct horse");
+        client.listAccounts();
+
+        assertThat(user.username()).isEqualTo("ada");
+        assertThat(seenAuth.get()).isEqualTo("Bearer abc.def.ghi");
+    }
+
+    @Test
+    void unauthorisedResponseForgetsToken() {
+        stub("/api/auth/login", 200, """
+                {"token":"expired","expiresAt":"2026-01-01T09:15:00Z",
+                 "user":{"id":"%s","username":"ada","role":"CUSTOMER"}}
+                """.formatted(UUID.randomUUID()));
+        stub("/api/accounts", 401, """
+                {"code":"UNAUTHORIZED","message":"Log in first","field":null}
+                """);
+        client.login("ada", "correct horse");
+
+        assertThatThrownBy(() -> client.listAccounts()).isInstanceOf(ApiException.class);
+        assertThat(client.isLoggedIn()).isFalse();
     }
 
     private void stub(String path, int status, String body) {

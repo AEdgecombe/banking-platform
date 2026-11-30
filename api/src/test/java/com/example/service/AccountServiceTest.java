@@ -8,7 +8,6 @@ import com.example.repository.InMemoryAccountRepository;
 import com.example.repository.InMemoryTransactionRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -62,12 +61,8 @@ class AccountServiceTest {
                 .isInstanceOf(BankingException.AccountNotFound.class);
     }
 
-    /**
-     * The spec for the Week 2 rules. Implement deposit, withdraw and transfer in
-     * AccountService, then delete the @Disabled line.
-     */
+    /** The Week 2 rules: deposit, withdraw and transfer. */
     @Nested
-    @Disabled("Week 2: implement deposit, withdraw and transfer in AccountService")
     class MoneyMovement {
 
         @Test
@@ -170,6 +165,91 @@ class AccountServiceTest {
             assertThatThrownBy(() -> service.transfer(from.id(), UUID.randomUUID(), Money.of("1.00")))
                     .isInstanceOf(BankingException.AccountNotFound.class);
             assertThat(service.getAccount(from.id()).balance()).isEqualTo(Money.of("10.00"));
+        }
+
+        @Test
+        void deposit_unknownAccount_throwsNotFound() {
+            assertThatThrownBy(() -> service.deposit(UUID.randomUUID(), Money.of("1.00")))
+                    .isInstanceOf(BankingException.AccountNotFound.class);
+        }
+
+        @Test
+        void deposit_nullAmount_isRejected() {
+            var account = service.openAccount("Ada");
+
+            assertThatThrownBy(() -> service.deposit(account.id(), null))
+                    .isInstanceOf(BankingException.InvalidAmount.class);
+        }
+
+        @Test
+        void deposit_acceptsTrailingZerosBeyondTwoPlaces() {
+            var account = service.openAccount("Ada");
+
+            assertThat(service.deposit(account.id(), new BigDecimal("1.500")).balance())
+                    .isEqualTo(Money.of("1.50"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "-1.00", "0.001"})
+        void withdraw_rejectsInvalidAmounts(String amount) {
+            var account = service.openAccount("Ada");
+            service.deposit(account.id(), Money.of("10.00"));
+
+            assertThatThrownBy(() -> service.withdraw(account.id(), new BigDecimal(amount)))
+                    .isInstanceOf(BankingException.InvalidAmount.class);
+            assertThat(transactions.findByAccountId(account.id())).hasSize(1);
+        }
+
+        @Test
+        void withdraw_recordsTransactionWithBalanceAfter() {
+            var account = service.openAccount("Ada");
+            service.deposit(account.id(), Money.of("50.00"));
+
+            service.withdraw(account.id(), Money.of("20.00"));
+
+            assertThat(transactions.findByAccountId(account.id()))
+                    .filteredOn(tx -> tx.type() == TransactionType.WITHDRAWAL)
+                    .singleElement()
+                    .satisfies(tx -> {
+                        assertThat(tx.amount()).isEqualTo(Money.of("20.00"));
+                        assertThat(tx.balanceAfter()).isEqualTo(Money.of("30.00"));
+                    });
+        }
+
+        @Test
+        void transfer_insufficientFunds_countsAsOverdraftRejection() {
+            var from = service.openAccount("Ada");
+            var to = service.openAccount("Grace");
+
+            assertThatThrownBy(() -> service.transfer(from.id(), to.id(), Money.of("0.01")))
+                    .isInstanceOf(BankingException.InsufficientFunds.class);
+
+            assertThat(meters.counter("overdraft.rejections").count()).isEqualTo(1.0);
+            assertThat(meters.counter("transfers.completed").count()).isZero();
+        }
+
+        @Test
+        void transfer_invalidAmount_countsAsFailed() {
+            var from = service.openAccount("Ada");
+            var to = service.openAccount("Grace");
+
+            assertThatThrownBy(() -> service.transfer(from.id(), to.id(), Money.of("-5.00")))
+                    .isInstanceOf(BankingException.InvalidAmount.class);
+            assertThat(meters.counter("transfers.failed").count()).isEqualTo(1.0);
+        }
+
+        @Test
+        void transfer_worksInBothLockOrders() {
+            var a = service.openAccount("Ada");
+            var b = service.openAccount("Grace");
+            service.deposit(a.id(), Money.of("10.00"));
+            service.deposit(b.id(), Money.of("10.00"));
+
+            service.transfer(a.id(), b.id(), Money.of("3.00"));
+            service.transfer(b.id(), a.id(), Money.of("1.00"));
+
+            assertThat(service.getAccount(a.id()).balance()).isEqualTo(Money.of("8.00"));
+            assertThat(service.getAccount(b.id()).balance()).isEqualTo(Money.of("12.00"));
         }
     }
 }

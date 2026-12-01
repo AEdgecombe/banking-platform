@@ -48,7 +48,9 @@ object BuildAndTest : BuildType({
 
     // Surefire and Failsafe reports are picked up automatically by the Maven runner.
     artifactRules = """
-        api/target/banking-api.jar
+        user-service/target/user-service.jar
+        account-service/target/account-service.jar
+        transaction-service/target/transaction-service.jar
         cli/target/banking-cli.jar
     """.trimIndent()
 

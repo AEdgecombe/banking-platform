@@ -43,7 +43,9 @@ public class ResourceServerConfig {
 
     private static final List<String> ALWAYS_PUBLIC = List.of(
             "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html");
+            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+            // No user token here: InternalTokenFilter checks the service-to-service token instead.
+            "/internal/**");
 
     /**
      * RS256 only. The key comes from, in order: an RSAPublicKey bean (user-service, which

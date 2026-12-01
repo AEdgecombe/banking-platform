@@ -18,7 +18,8 @@
   <modules>
     <module>platform-common</module>
     <module>user-service</module>
-    <module>api</module>
+    <module>account-service</module>
+    <module>transaction-service</module>
     <module>cli</module>
   </modules>
 

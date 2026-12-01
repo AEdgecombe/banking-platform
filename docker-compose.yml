@@ -33,6 +33,7 @@ services:
     extra_hosts:
       - "user-service:host-gateway"
       - "account-service:host-gateway"
+      - "transaction-service:host-gateway"
 
   # Optional: docker compose --profile monitoring up -d
   prometheus:

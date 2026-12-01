@@ -2,7 +2,7 @@
 
 A small banking backend in three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. Over ten weeks it turns into microservices on AWS, built by TeamCity, deployed with Terraform and watched in Grafana. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
-Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. Week 6, splitting into services, is in progress. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
+Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. Week 6, splitting into services, is in progress. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](account-service/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
 
 ## Run it
 
@@ -14,9 +14,10 @@ docker compose up -d    # PostgreSQL, Redis and the gateway on :8080
 mvn clean verify        # all tests; integration tests start their own containers
 set -a; . ./.env; set +a
 
-java -jar user-service/target/user-service.jar &   # :8081, register and login
-java -jar api/target/banking-api.jar &             # :8082, accounts and transfers
-java -jar cli/target/banking-cli.jar               # talks to the gateway on :8080
+java -jar user-service/target/user-service.jar &                # :8081 register, login
+java -jar account-service/target/account-service.jar &          # :8082 accounts, transfers
+java -jar transaction-service/target/transaction-service.jar &  # :8083 history
+java -jar cli/target/banking-cli.jar                            # talks to the gateway on :8080
 ```
 
 Each service keeps its own schema and migration history. If you ran an older version, reset the local database once with `docker compose down -v`.
@@ -26,9 +27,12 @@ Each service keeps its own schema and migration history. If you ran an older ver
 | Service | Port | Owns | Paths |
 |---|---|---|---|
 | user-service | 8081 | `users` schema, signing key | `/api/auth/*` |
-| account service (`api/`) | 8082 | `accounts` schema | everything else under `/api/` |
+| account-service | 8082 | `accounts` schema, balances, transfers | `/api/accounts`, `/api/transfers` |
+| transaction-service | 8083 | `transactions` schema, history | `/api/accounts/{id}/transactions` |
 
 The gateway ([gateway/nginx.conf](gateway/nginx.conf)) routes by path, the same way the AWS load balancer will. user-service signs tokens with an RSA private key; the other services only fetch the public key from its `/.well-known/jwks.json`, so they can check tokens but never create them. Every request carries an `X-Request-Id` that shows up in each service's log lines.
+
+account-service writes each change and an event describing it in one database transaction (an outbox). A background relay delivers the events to transaction-service, retrying until it gets through, so history shows up within about a second and is never lost.
 
 ## CI
 

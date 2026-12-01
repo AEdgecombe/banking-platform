@@ -82,6 +82,19 @@ class AccountServiceTest {
     class MoneyMovement {
 
         @Test
+        void deposit_isPublishedToHistoryAndNotificationsWithOneEventId() {
+            var account = service.openAccount(OWNER, "Ada");
+
+            service.deposit(account.id(), Money.of("10.00"));
+
+            var deliveries = outbox.events().stream()
+                    .filter(e -> e.type().equals(EventTypes.TRANSACTION_RECORDED)).toList();
+            assertThat(deliveries).extracting(e -> e.destination())
+                    .containsExactlyInAnyOrder("transactions", "notifications");
+            assertThat(deliveries).extracting(e -> e.eventId()).containsOnly(deliveries.get(0).eventId());
+        }
+
+        @Test
         void deposit_increasesBalanceAndRecordsTransaction() {
             var account = service.openAccount(OWNER, "Ada");
 

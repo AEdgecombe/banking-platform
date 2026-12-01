@@ -50,7 +50,7 @@ public class InMemoryOutboxRepository implements OutboxRepository {
     /** The history lines published for one account. */
     public List<TransactionRecorded> recorded(UUID accountId) {
         return events.stream()
-                .filter(e -> e.type().equals(EventTypes.TRANSACTION_RECORDED))
+                .filter(e -> e.type().equals(EventTypes.TRANSACTION_RECORDED) && e.destination().equals("transactions"))
                 .map(e -> read(e.payload()))
                 .filter(t -> t.accountId().equals(accountId))
                 .toList();

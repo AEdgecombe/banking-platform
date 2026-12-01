@@ -33,6 +33,8 @@ public class AccountService {
 
     /** transaction-service keeps account history; it learns about it from these events. */
     static final String TRANSACTIONS = "transactions";
+    /** notification-service tells the owner about each change. */
+    static final String NOTIFICATIONS = "notifications";
 
     private final AccountRepository accounts;
     private final EventPublisher events;
@@ -174,11 +176,11 @@ public class AccountService {
         return newBalance;
     }
 
-    /** History lives in transaction-service now; it gets this line through the outbox. */
+    /** History lives in transaction-service; it and notification-service get this through the outbox. */
     private void record(Account account, TransactionType type, BigDecimal money, UUID transferId) {
         events.publish(EventTypes.TRANSACTION_RECORDED, new TransactionRecorded(UUID.randomUUID(), account.id(),
                 account.ownerId(), type.name(), money, account.balance(), transferId,
-                clock.instant().truncatedTo(ChronoUnit.MICROS)), TRANSACTIONS);
+                clock.instant().truncatedTo(ChronoUnit.MICROS)), TRANSACTIONS, NOTIFICATIONS);
     }
 
     public record TransferResult(UUID transferId, Account from, Account to) {

@@ -29,7 +29,7 @@ plain HTTP inside AWS; encrypting it needs a certificate for a name you own.
 | Tier | Subnets (2 AZs) | Runs | Accepts |
 |---|---|---|---|
 | Public | 2 public | NAT gateway | nothing inbound |
-| App | 2 private, out through NAT | internal load balancer, ECS tasks | CloudFront (load balancer), load balancer (tasks) |
+| App | 2 private, out through NAT | internal load balancer, ECS tasks, Prometheus, Grafana | CloudFront (load balancer), load balancer (tasks) |
 | Data | 2 private, no internet route | RDS PostgreSQL, ElastiCache Valkey | app tier only |
 
 ## Secrets
@@ -37,9 +37,9 @@ plain HTTP inside AWS; encrypting it needs a certificate for a name you own.
 None are in the repo, in `.tfvars` or in Terraform state:
 
 - RDS creates its own master password in Secrets Manager (`manage_master_user_password`).
-- The JWT signing key, internal service token and admin password are generated during
-  apply as ephemeral values and written with write-only arguments. To rotate one, bump its
-  `*_version` in `modules/app/secrets.tf`.
+- The JWT signing key, internal service token, admin password and Grafana password are
+  generated during apply as ephemeral values and written with write-only arguments. To rotate
+  one, bump its `*_version` in `modules/app/secrets.tf`.
 - ECS injects them into containers at start; task definitions only hold their ARNs.
 
 ## First time in a project
@@ -76,6 +76,7 @@ terraform -chdir=infra/envs/dev destroy
 ```
 
 Admin password: `aws secretsmanager get-secret-value --secret-id banking-dev/admin-password`.
+Grafana: `scripts/grafana-tunnel.sh <your-region>`, then http://localhost:3000.
 
 ### Check the data tier really is private
 
@@ -93,7 +94,7 @@ internet. The same goes for the internal load balancer.
 
 ## Cost while running
 
-Roughly per hour in a typical Region: NAT gateway $0.045, four Fargate tasks about $0.10, RDS
+Roughly per hour in a typical Region: NAT gateway $0.045, six Fargate tasks about $0.15, RDS
 and Valkey micro instances about $0.04, internal load balancer $0.025, plus WAF at $5 + $1 per
 rule a month, prorated. A three-hour session comes to well under $2. Destroy at the end: the
 NAT gateway alone is about $32 a month if left up.

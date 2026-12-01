@@ -27,3 +27,7 @@ output "admin_password_secret_arn" {
   description = "aws secretsmanager get-secret-value --secret-id <this> to log in as admin."
   value       = module.app.admin_password_secret_arn
 }
+
+output "grafana_admin_password_secret_arn" {
+  value = module.app.grafana_admin_password_secret_arn
+}

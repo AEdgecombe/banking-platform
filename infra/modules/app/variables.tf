@@ -50,6 +50,12 @@ variable "redis_host" {
   type = string
 }
 
+variable "alert_email" {
+  description = "Where Grafana alerts go (via SNS). Leave empty to skip the email subscription."
+  type        = string
+  default     = ""
+}
+
 variable "log_retention_days" {
   type    = number
   default = 14

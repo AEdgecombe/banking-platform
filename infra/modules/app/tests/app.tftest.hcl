@@ -28,6 +28,9 @@ mock_provider "aws" {
   mock_resource "aws_service_discovery_service" {
     defaults = { arn = "arn:aws:servicediscovery:eu-west-1:123456789012:service/srv-test" }
   }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:eu-west-1:123456789012:alerts" }
+  }
   mock_resource "aws_ecs_task_definition" {
     defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:task-definition/test:1" }
   }
@@ -43,7 +46,7 @@ variables {
   alb_security_group_id = "sg-alb"
   app_security_group_id = "sg-app"
   repository_urls = {
-    for s in ["user-service", "account-service", "transaction-service", "notification-service"] :
+    for s in ["user-service", "account-service", "transaction-service", "notification-service", "grafana", "prometheus"] :
     s => "123456789012.dkr.ecr.eu-west-1.amazonaws.com/banking/${s}"
   }
   image_tag     = "abc123"
@@ -98,5 +101,14 @@ run "images_are_pinned_and_secrets_stay_out_of_task_definitions" {
   assert {
     condition     = alltrue([for s in aws_ecs_service.service : !s.network_configuration[0].assign_public_ip])
     error_message = "Tasks must not get public addresses."
+  }
+}
+
+run "alert_email_is_optional" {
+  command = plan
+
+  assert {
+    condition     = length(aws_sns_topic_subscription.email) == 0
+    error_message = "No email subscription without an address."
   }
 }

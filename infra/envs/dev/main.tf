@@ -8,7 +8,7 @@ locals {
 data "aws_caller_identity" "current" {}
 
 data "aws_ecr_repository" "this" {
-  for_each = toset(["user-service", "account-service", "transaction-service", "notification-service"])
+  for_each = toset(["user-service", "account-service", "transaction-service", "notification-service", "grafana", "prometheus"])
   name     = "banking/${each.key}"
 }
 
@@ -39,6 +39,7 @@ module "app" {
   jdbc_url              = module.data.jdbc_url
   db_secret_arn         = module.data.db_secret_arn
   redis_host            = module.data.redis_host
+  alert_email           = var.alert_email
 }
 
 module "frontend" {

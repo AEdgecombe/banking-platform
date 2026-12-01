@@ -3,7 +3,7 @@ output "cluster_name" {
 }
 
 output "service_names" {
-  value = keys(local.services)
+  value = concat(keys(local.services), ["prometheus", "grafana"])
 }
 
 output "alb_arn" {
@@ -22,6 +22,14 @@ output "target_group_arn_suffixes" {
   value = { for k, tg in aws_lb_target_group.this : k => tg.arn_suffix }
 }
 
+output "alerts_topic_arn" {
+  value = aws_sns_topic.alerts.arn
+}
+
 output "admin_password_secret_arn" {
   value = aws_secretsmanager_secret.admin_password.arn
+}
+
+output "grafana_admin_password_secret_arn" {
+  value = aws_secretsmanager_secret.grafana_admin_password.arn
 }

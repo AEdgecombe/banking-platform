@@ -6,6 +6,7 @@ locals {
   jwt_key_version        = 1
   internal_token_version = 1
   admin_password_version = 1
+  grafana_admin_version  = 1
 }
 
 ephemeral "tls_private_key" "jwt" {
@@ -19,6 +20,11 @@ ephemeral "random_password" "internal_token" {
 }
 
 ephemeral "random_password" "admin" {
+  length  = 24
+  special = false
+}
+
+ephemeral "random_password" "grafana_admin" {
   length  = 24
   special = false
 }
@@ -57,4 +63,16 @@ resource "aws_secretsmanager_secret_version" "admin_password" {
   secret_id                = aws_secretsmanager_secret.admin_password.id
   secret_string_wo         = ephemeral.random_password.admin.result
   secret_string_wo_version = local.admin_password_version
+}
+
+resource "aws_secretsmanager_secret" "grafana_admin_password" {
+  name                    = "${var.name}/grafana-admin-password"
+  description             = "Grafana 'admin' password"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_admin_password" {
+  secret_id                = aws_secretsmanager_secret.grafana_admin_password.id
+  secret_string_wo         = ephemeral.random_password.grafana_admin.result
+  secret_string_wo_version = local.grafana_admin_version
 }

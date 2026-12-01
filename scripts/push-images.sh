@@ -22,4 +22,10 @@ for module in user-service account-service transaction-service notification-serv
   docker push "$image"
 done
 
+for tool in prometheus grafana; do
+  image="${registry}/banking/${tool}:${tag}"
+  docker build -t "$image" "monitoring/${tool}"
+  docker push "$image"
+done
+
 echo "Pushed tag ${tag}"

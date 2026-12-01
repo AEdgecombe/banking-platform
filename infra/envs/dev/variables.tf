@@ -8,6 +8,12 @@ variable "image_tag" {
   type        = string
 }
 
+variable "alert_email" {
+  description = "Email address for alerts. Leave empty to skip."
+  type        = string
+  default     = ""
+}
+
 variable "desired_count" {
   description = "Tasks per service. Use 2 for the week 10 AZ-failure drill."
   type        = number

@@ -76,7 +76,7 @@ resource "aws_service_discovery_private_dns_namespace" "this" {
 }
 
 resource "aws_service_discovery_service" "this" {
-  for_each = toset(keys(local.services))
+  for_each = toset(concat(keys(local.services), ["prometheus", "grafana"]))
   name     = each.key
   dns_config {
     namespace_id   = aws_service_discovery_private_dns_namespace.this.id
@@ -91,7 +91,7 @@ resource "aws_service_discovery_service" "this" {
 }
 
 resource "aws_cloudwatch_log_group" "this" {
-  for_each          = toset(keys(local.services))
+  for_each          = toset(concat(keys(local.services), ["prometheus", "grafana"]))
   name              = "/ecs/${var.name}/${each.key}"
   retention_in_days = var.log_retention_days
 }
@@ -145,6 +145,7 @@ data "aws_iam_policy_document" "execution" {
       aws_secretsmanager_secret.jwt_private_key.arn,
       aws_secretsmanager_secret.internal_token.arn,
       aws_secretsmanager_secret.admin_password.arn,
+      aws_secretsmanager_secret.grafana_admin_password.arn,
     ]
   }
 }

@@ -35,6 +35,8 @@ locals {
     "account-service",
     "transaction-service",
     "notification-service",
+    "grafana",
+    "prometheus",
   ])
 }
 

@@ -1,20 +1,18 @@
 flowchart LR
-    U["CLI"] -- HTTPS --> ALB
-    subgraph VPC["VPC, 2 Availability Zones"]
-        subgraph PUB["Public subnets"]
-            ALB["Application<br/>Load Balancer"]
-        end
+    U["CLI / browser"] -- HTTPS --> CF["CloudFront + WAF"]
+    CF -- "web app" --> S3[("S3")]
+    subgraph VPC["VPC, 2 AZs"]
         subgraph APP["Private app subnets"]
-            SVC["4 Spring Boot services<br/>on ECS"]
-            OBS["Prometheus<br/>+ Grafana"]
+            ALB["Internal load balancer"] --> SVC["4 services on ECS"]
+            OBS["Prometheus + Grafana"] -. scrapes .-> SVC
         end
-        subgraph DATA["Private data subnets"]
-            RDS[("RDS<br/>PostgreSQL")]
-            EC[("ElastiCache<br/>Redis")]
+        subgraph DATA["Data subnets"]
+            RDS[("RDS PostgreSQL")]
+            EC[("ElastiCache Valkey")]
         end
+        NAT["NAT gateway<br/>public subnets"]
     end
-    ALB --> SVC
-    SVC --> RDS
-    SVC --> EC
-    OBS -. scrapes .-> SVC
-    CW["CloudWatch<br/>RDS, Redis, ALB metrics"] -. "read via AWS API" .-> OBS
+    CF -- "/api/*" --> ALB
+    SVC --> RDS & EC
+    SVC -. "image pulls, logs" .-> NAT
+    CW["CloudWatch"] -. "RDS, Valkey, LB metrics" .-> OBS

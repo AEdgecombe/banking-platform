@@ -50,10 +50,10 @@ docker compose -f ci/teamcity/docker-compose.yml up -d   # then open http://loca
 
 Each tier only talks to the one next to it, so the CLI never touches the database.
 
-![Current architecture: the Java CLI calls an nginx gateway, which routes by path to user-service, account-service, transaction-service and notification-service; account-service sends events to the transaction and notification services through an outbox and fetches user-service's public key; each service uses its own PostgreSQL schema and account-service caches accounts in Redis](docs/images/architecture-now.png)
+![Now: the Java CLI calls an nginx gateway, which routes by path to four services; account-service sends outbox events to transaction-service and notification-service; every service has its own PostgreSQL schema and account-service caches accounts in Redis](docs/images/architecture-now.png)
 
-Where it's heading in weeks 7 to 9:
+On AWS (weeks 7 to 9):
 
-![Target AWS architecture: the CLI reaches an Application Load Balancer in public subnets over HTTPS; four Spring Boot services on ECS and Prometheus with Grafana run in private app subnets; RDS PostgreSQL and ElastiCache Redis sit in private data subnets; Grafana reads RDS, Redis and ALB metrics from CloudWatch](docs/images/architecture-aws.png)
+![AWS: CLI and browser reach CloudFront with WAF over HTTPS; CloudFront serves the web app from S3 and sends /api/* to an internal load balancer in front of four services on ECS; RDS PostgreSQL and ElastiCache Valkey sit in data subnets; services reach the internet only through a NAT gateway; Prometheus scrapes the services and Grafana reads data tier and load balancer metrics from CloudWatch](docs/images/architecture-aws.png)
 
-Grafana never connects to RDS or Redis. It reads their metrics from CloudWatch, so the data tier only accepts traffic from the services. The Mermaid sources for both diagrams are in [docs/diagrams](docs/diagrams).
+Grafana reads the data tier's metrics from CloudWatch rather than connecting to it. Diagram sources: [docs/diagrams](docs/diagrams). Deploying: [infra/README.md](infra/README.md).

@@ -3,26 +3,18 @@ flowchart LR
         CLI["Java CLI"]
     end
     subgraph A["Application"]
-        GW["Gateway<br/>nginx, routes by path"]
-        US["user-service<br/>login, signs tokens"]
-        AS["account-service<br/>balances, transfers, outbox"]
+        GW["nginx gateway"]
+        US["user-service<br/>login, tokens"]
+        AS["account-service<br/>balances, transfers"]
         TS["transaction-service<br/>history"]
-        NS["notification-service<br/>messages"]
+        NS["notification-service"]
     end
     subgraph D["Data"]
-        PG[("PostgreSQL<br/>one schema per service")]
+        PG[("PostgreSQL<br/>schema per service")]
         RD[("Redis<br/>account cache")]
     end
-    CLI -- "HTTP / JSON + JWT" --> GW
-    GW --> US
-    GW --> AS
-    GW --> TS
-    GW --> NS
-    AS -. "events (outbox)" .-> TS
-    AS -. "events (outbox)" .-> NS
-    AS -. "public key (JWKS)" .-> US
-    US --> PG
-    AS --> PG
-    TS --> PG
-    NS --> PG
+    CLI -- "HTTP + JWT" --> GW
+    GW --> US & AS & TS & NS
+    AS -. "outbox events" .-> TS & NS
+    US & AS & TS & NS --> PG
     AS --> RD

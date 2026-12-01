@@ -41,6 +41,10 @@ management:
       exposure:
         include: health,info,prometheus
   metrics:
+    # Histogram buckets so Grafana can compute p95 latency across instances
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
     tags:
       application: ${spring.application.name}
       service: ${spring.application.name}

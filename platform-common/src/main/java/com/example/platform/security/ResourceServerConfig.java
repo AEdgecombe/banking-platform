@@ -3,6 +3,7 @@ package com.example.platform.security;
 import com.example.platform.web.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,7 +14,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -22,10 +23,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.security.interfaces.RSAPublicKey;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,14 +45,25 @@ public class ResourceServerConfig {
             "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
             "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html");
 
+    /**
+     * RS256 only. The key comes from, in order: an RSAPublicKey bean (user-service, which
+     * holds the private key), banking.jwt.public-key, or banking.jwt.jwk-set-uri.
+     */
     @Bean
-    SecretKey jwtKey(JwtProperties properties) {
-        return new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-    }
-
-    @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtKey) {
-        var decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();
+    JwtDecoder jwtDecoder(JwtProperties properties, ObjectProvider<RSAPublicKey> ownKey) {
+        NimbusJwtDecoder decoder;
+        var local = ownKey.getIfAvailable();
+        if (local != null) {
+            decoder = NimbusJwtDecoder.withPublicKey(local).signatureAlgorithm(SignatureAlgorithm.RS256).build();
+        } else if (properties.hasPublicKey()) {
+            decoder = NimbusJwtDecoder.withPublicKey(PemKeys.publicKey(properties.publicKey()))
+                    .signatureAlgorithm(SignatureAlgorithm.RS256).build();
+        } else if (properties.hasJwkSetUri()) {
+            decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUri())
+                    .jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        } else {
+            throw new IllegalStateException("Set BANKING_JWT_JWK_SET_URI (or BANKING_JWT_PUBLIC_KEY) so tokens can be checked");
+        }
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
         return decoder;
     }

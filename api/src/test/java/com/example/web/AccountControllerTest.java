@@ -4,6 +4,7 @@ import com.example.model.Account;
 import com.example.platform.security.Caller;
 import com.example.platform.security.ResourceServerConfig;
 import com.example.platform.security.Role;
+import com.example.platform.security.TestTokens;
 import com.example.service.AccountAccess;
 import com.example.service.AccountService;
 import com.example.service.BankingException;
@@ -38,8 +39,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(ResourceServerConfig.class)
 class AccountControllerTest {
 
-    static final String TEST_SECRET = "test-secret-that-is-at-least-32-characters-long";
-
     private static final Instant NOW = Instant.parse("2026-01-01T09:00:00Z");
     private static final Caller ADA = new Caller(UUID.randomUUID(), Role.CUSTOMER);
 
@@ -54,7 +53,7 @@ class AccountControllerTest {
 
     @DynamicPropertySource
     static void jwtSecret(DynamicPropertyRegistry registry) {
-        registry.add("banking.jwt.secret", () -> TEST_SECRET);
+        registry.add("banking.jwt.public-key", TestTokens::publicKeyPem);
     }
 
     /** A request authenticated as the given caller, the same shape TokenService issues. */

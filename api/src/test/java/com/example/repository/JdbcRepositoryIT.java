@@ -2,13 +2,10 @@ package com.example.repository;
 
 import com.example.model.Account;
 import com.example.model.Money;
-import com.example.platform.security.Role;
 import com.example.model.Transaction;
 import com.example.model.TransactionType;
-import com.example.model.User;
 import com.example.repository.jdbc.JdbcAccountRepository;
 import com.example.repository.jdbc.JdbcTransactionRepository;
-import com.example.repository.jdbc.JdbcUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -16,7 +13,6 @@ import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DuplicateKeyException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -29,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Runs the real Flyway migrations against a throwaway PostgreSQL. Needs Docker. */
-@JdbcTest
+@JdbcTest(properties = {"spring.flyway.schemas=accounts,transactions", "spring.flyway.default-schema=accounts"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({JdbcAccountRepository.class, JdbcTransactionRepository.class, JdbcUserRepository.class})
+@Import({JdbcAccountRepository.class, JdbcTransactionRepository.class})
 @Testcontainers
 class JdbcRepositoryIT {
 
@@ -49,9 +45,6 @@ class JdbcRepositoryIT {
 
     @Autowired
     JdbcTransactionRepository transactions;
-
-    @Autowired
-    JdbcUserRepository users;
 
     @Test
     void savesAndReloadsAccount() {
@@ -97,20 +90,5 @@ class JdbcRepositoryIT {
         accounts.save(Account.open(UUID.randomUUID(), "Grace", now));
 
         assertThat(accounts.findByOwnerId(OWNER)).containsExactly(mine);
-    }
-
-    @Test
-    void savesAndFindsUser() {
-        var user = users.insert(User.create("ada", "hash", Role.CUSTOMER, now));
-
-        assertThat(users.findByUsername("ada")).contains(user);
-    }
-
-    @Test
-    void duplicateUsernameIsRejected() {
-        users.insert(User.create("grace", "hash", Role.CUSTOMER, now));
-
-        assertThatThrownBy(() -> users.insert(User.create("grace", "other", Role.CUSTOMER, now)))
-                .isInstanceOf(DuplicateKeyException.class);
     }
 }

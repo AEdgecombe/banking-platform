@@ -1,6 +1,6 @@
-package com.example.repository;
+package com.example.users.repository;
 
-import com.example.model.User;
+import com.example.users.model.User;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.util.Map;

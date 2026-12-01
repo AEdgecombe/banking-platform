@@ -1,8 +1,8 @@
-package com.example.service;
+package com.example.users.service;
 
 import com.example.platform.security.Role;
-import com.example.model.User;
-import com.example.repository.UserRepository;
+import com.example.users.model.User;
+import com.example.users.repository.UserRepository;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -46,7 +46,7 @@ public class UserService {
         var hash = user.map(User::passwordHash).orElse(dummyHash);
         var matches = password != null && passwords.matches(password, hash);
         if (user.isEmpty() || !matches) {
-            throw new BankingException.InvalidCredentials();
+            throw new UserException.InvalidCredentials();
         }
         return user.get();
     }
@@ -63,17 +63,17 @@ public class UserService {
     private User create(String username, String password, Role role) {
         var name = normalise(username);
         if (!USERNAME.matcher(name).matches()) {
-            throw new BankingException.InvalidRequest("username",
+            throw new UserException.InvalidRequest("username",
                     "Username must be 3 to 50 characters: letters, digits, '.', '_' or '-'");
         }
         if (password == null || password.length() < MIN_PASSWORD || password.length() > MAX_PASSWORD) {
-            throw new BankingException.InvalidRequest("password",
+            throw new UserException.InvalidRequest("password",
                     "Password must be " + MIN_PASSWORD + " to " + MAX_PASSWORD + " characters");
         }
         try {
             return users.insert(User.create(name, passwords.encode(password), role, clock.instant()));
         } catch (DuplicateKeyException e) {
-            throw new BankingException.UsernameTaken(name);
+            throw new UserException.UsernameTaken(name);
         }
     }
 

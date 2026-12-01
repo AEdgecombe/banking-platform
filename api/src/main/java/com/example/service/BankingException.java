@@ -35,19 +35,6 @@ public abstract sealed class BankingException extends ServiceException {
         }
     }
 
-    public static final class UsernameTaken extends BankingException {
-        public UsernameTaken(String username) {
-            super(HttpStatus.CONFLICT, "USERNAME_TAKEN", "username", "Username " + username + " is already taken");
-        }
-    }
-
-    /** Same message for an unknown user and a wrong password, so logins can't probe usernames. */
-    public static final class InvalidCredentials extends BankingException {
-        public InvalidCredentials() {
-            super(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", null, "Username or password is wrong");
-        }
-    }
-
     public static final class InvalidRequest extends BankingException {
         public InvalidRequest(String field, String message) {
             super(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", field, message);

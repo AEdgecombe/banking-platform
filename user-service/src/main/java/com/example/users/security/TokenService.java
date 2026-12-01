@@ -1,9 +1,10 @@
-package com.example.security;
+package com.example.users.security;
 
-import com.example.model.User;
 import com.example.platform.security.JwtProperties;
 import com.example.platform.security.ResourceServerConfig;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import com.example.users.model.User;
+import com.nimbusds.jose.jwk.RSAKey;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -17,16 +18,18 @@ import java.time.Instant;
 public class TokenService {
 
     private final JwtEncoder encoder;
+    private final RSAKey signingKey;
     private final JwtProperties properties;
     private final Clock clock;
 
-    public TokenService(JwtEncoder encoder, JwtProperties properties, Clock clock) {
+    public TokenService(JwtEncoder encoder, RSAKey signingKey, JwtProperties properties, Clock clock) {
         this.encoder = encoder;
+        this.signingKey = signingKey;
         this.properties = properties;
         this.clock = clock;
     }
 
-    /** Subject is the user ID; role says CUSTOMER or ADMIN. */
+    /** RS256. Subject is the user ID; role says CUSTOMER or ADMIN. */
     public IssuedToken issue(User user) {
         var now = clock.instant();
         var expiresAt = now.plus(properties.ttl());
@@ -38,7 +41,7 @@ public class TokenService {
                 .claim("username", user.username())
                 .claim(ResourceServerConfig.ROLE_CLAIM, user.role().name())
                 .build();
-        var header = JwsHeader.with(MacAlgorithm.HS256).build();
+        var header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(signingKey.getKeyID()).build();
         var token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
         return new IssuedToken(token, expiresAt);
     }

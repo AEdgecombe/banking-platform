@@ -9,13 +9,25 @@ import jetbrains.buildServer.configs.kotlin.vcs.GitVcsRoot
  * Pipeline as code. In TeamCity: Project Settings > Versioned Settings > Synchronisation
  * enabled, settings format Kotlin, "use settings from VCS".
  *
- * Week 3-4: one build. Week 8 adds image push, terraform plan, approval and apply.
+ * One build per module from a shared template, each triggered only by its own files (plus the
+ * shared module and the root pom), so a change to one service doesn't rebuild the others. A
+ * full build of main runs nightly as a safety net. Week 8 adds images, terraform and deploy.
  */
 
 version = "2025.07"
 
+val modules = listOf(
+    ModuleBuild("user-service"),
+    ModuleBuild("account-service"),
+    ModuleBuild("transaction-service"),
+    ModuleBuild("notification-service"),
+    ModuleBuild("cli", jar = "banking-cli", usesCommon = false),
+)
+
 project {
     vcsRoot(BankingPlatformRepo)
+    template(ModuleBuildTemplate)
+    modules.forEach { buildType(it) }
     buildType(BuildAndTest)
     buildType(SecurityScan)
 }
@@ -27,9 +39,58 @@ object BankingPlatformRepo : GitVcsRoot({
     branchSpec = "+:refs/heads/*"
 })
 
+/** mvn verify for one module and what it depends on (-am), on the agent itself. */
+object ModuleBuildTemplate : Template({
+    name = "Module build"
+
+    params {
+        param("module", "")
+    }
+
+    vcs {
+        root(BankingPlatformRepo)
+    }
+
+    steps {
+        maven {
+            name = "mvn verify %module%"
+            goals = "clean verify"
+            runnerArgs = "-B -ntp -pl %module% -am"
+            // Runs on the agent itself (its image ships JDK 21), not in a dockerImage: the
+            // agent is a container, and the Docker wrapper would mount agent paths that do
+            // not exist on the host. Testcontainers uses the agent's Docker socket instead.
+        }
+    }
+})
+
+class ModuleBuild(module: String, jar: String = module, usesCommon: Boolean = true) : BuildType({
+    id("Build_" + module.replace("-", "_"))
+    name = "Build $module"
+    templates(ModuleBuildTemplate)
+
+    params {
+        param("module", module)
+    }
+
+    artifactRules = "$module/target/$jar.jar"
+
+    triggers {
+        vcs {
+            branchFilter = "+:*"
+            // Trigger rules can't use parameters, so the paths are written out per module.
+            triggerRules = listOfNotNull(
+                "+:$module/**",
+                "+:pom.xml",
+                if (usesCommon) "+:platform-common/**" else null,
+            ).joinToString("\n")
+        }
+    }
+})
+
+/** Everything at once: nightly on main and on demand, to catch what per-module triggers miss. */
 object BuildAndTest : BuildType({
-    name = "Build and test"
-    description = "mvn clean verify: unit tests, then Testcontainers integration tests"
+    name = "Full build (nightly)"
+    description = "mvn clean verify for every module"
 
     vcs {
         root(BankingPlatformRepo)
@@ -40,13 +101,9 @@ object BuildAndTest : BuildType({
             name = "mvn clean verify"
             goals = "clean verify"
             runnerArgs = "-B -ntp"
-            // Runs on the agent itself (its image ships JDK 21), not in a dockerImage: the
-            // agent is a container, and the Docker wrapper would mount agent paths that do
-            // not exist on the host. Testcontainers uses the agent's Docker socket instead.
         }
     }
 
-    // Surefire and Failsafe reports are picked up automatically by the Maven runner.
     artifactRules = """
         user-service/target/user-service.jar
         account-service/target/account-service.jar
@@ -56,8 +113,13 @@ object BuildAndTest : BuildType({
     """.trimIndent()
 
     triggers {
-        vcs {
-            branchFilter = "+:*"
+        schedule {
+            schedulingPolicy = daily {
+                hour = 1
+            }
+            branchFilter = "+:main"
+            triggerBuild = always()
+            withPendingChangesOnly = false
         }
     }
 })

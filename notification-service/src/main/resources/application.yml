@@ -1,0 +1,43 @@
+server:
+  port: ${PORT:8084}
+
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/banking}
+    username: ${DB_USERNAME:banking}
+    password: ${DB_PASSWORD:banking}   # local default only; real environments set DB_PASSWORD
+  flyway:
+    # Each service keeps its own schema and its own migration history inside it.
+    schemas: notifications
+    default-schema: notifications
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+banking:
+  cors:
+    allowed-origins: ${BANKING_CORS_ALLOWED_ORIGINS:}
+  jwt:
+    jwk-set-uri: ${BANKING_JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
+  internal:
+    token: ${BANKING_INTERNAL_TOKEN:}   # account-service sends this with every event
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      service: ${spring.application.name}
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{requestId:-}] "
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

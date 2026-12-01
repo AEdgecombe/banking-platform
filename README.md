@@ -17,6 +17,7 @@ set -a; . ./.env; set +a
 java -jar user-service/target/user-service.jar &                # :8081 register, login
 java -jar account-service/target/account-service.jar &          # :8082 accounts, transfers
 java -jar transaction-service/target/transaction-service.jar &  # :8083 history
+java -jar notification-service/target/notification-service.jar &  # :8084 notifications
 java -jar cli/target/banking-cli.jar                            # talks to the gateway on :8080
 ```
 
@@ -29,10 +30,11 @@ Each service keeps its own schema and migration history. If you ran an older ver
 | user-service | 8081 | `users` schema, signing key | `/api/auth/*` |
 | account-service | 8082 | `accounts` schema, balances, transfers | `/api/accounts`, `/api/transfers` |
 | transaction-service | 8083 | `transactions` schema, history | `/api/accounts/{id}/transactions` |
+| notification-service | 8084 | `notifications` schema | `/api/notifications` |
 
 The gateway ([gateway/nginx.conf](gateway/nginx.conf)) routes by path, the same way the AWS load balancer will. user-service signs tokens with an RSA private key; the other services only fetch the public key from its `/.well-known/jwks.json`, so they can check tokens but never create them. Every request carries an `X-Request-Id` that shows up in each service's log lines.
 
-account-service writes each change and an event describing it in one database transaction (an outbox). A background relay delivers the events to transaction-service, retrying until it gets through, so history shows up within about a second and is never lost.
+account-service writes each change and an event describing it in one database transaction (an outbox). A background relay delivers the events to transaction-service and notification-service, retrying until it gets through, so history shows up within about a second and is never lost.
 
 ## CI
 

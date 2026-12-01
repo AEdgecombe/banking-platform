@@ -60,10 +60,12 @@ class AccountServiceIT {
 
     /** Stands in for transaction-service: records every event the outbox delivers. */
     static final StubReceiver transactionService = StubReceiver.start();
+    static final StubReceiver notificationService = StubReceiver.start();
 
     @AfterAll
     static void stopStub() {
         transactionService.stop();
+        notificationService.stop();
     }
 
     @DynamicPropertySource
@@ -71,6 +73,7 @@ class AccountServiceIT {
         registry.add("banking.jwt.public-key", TestTokens::publicKeyPem);
         registry.add("banking.internal.token", () -> INTERNAL_TOKEN);
         registry.add("banking.outbox.destinations.transactions", transactionService::url);
+        registry.add("banking.outbox.destinations.notifications", notificationService::url);
         registry.add("banking.outbox.poll-interval", () -> "100ms");
     }
 
@@ -166,6 +169,8 @@ class AccountServiceIT {
         });
         assertThat(received).anySatisfy(e -> assertThat(e.body()).contains("TRANSFER_OUT"));
         assertThat(received).anySatisfy(e -> assertThat(e.body()).contains("TRANSFER_IN"));
+        assertThat(notificationService.awaitEvents(e -> e.body().contains(result.transferId().toString()), 2))
+                .hasSize(2);
     }
 
     @Test

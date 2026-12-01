@@ -51,6 +51,7 @@ object BuildAndTest : BuildType({
         user-service/target/user-service.jar
         account-service/target/account-service.jar
         transaction-service/target/transaction-service.jar
+        notification-service/target/notification-service.jar
         cli/target/banking-cli.jar
     """.trimIndent()
 

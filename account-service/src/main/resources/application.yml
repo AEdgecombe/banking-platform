@@ -33,6 +33,7 @@ banking:
   outbox:
     destinations:
       transactions: ${TRANSACTION_SERVICE_URL:http://localhost:8083}
+      notifications: ${NOTIFICATION_SERVICE_URL:http://localhost:8084}
 
 management:
   endpoints:

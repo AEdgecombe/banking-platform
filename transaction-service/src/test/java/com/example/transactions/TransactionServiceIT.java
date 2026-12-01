@@ -52,12 +52,17 @@ class TransactionServiceIT {
     void eventsBecomeHistoryNewestFirst() {
         send(accountOpened(UUID.randomUUID(), account, ada.userId()));
         send(transaction(UUID.randomUUID(), account, ada.userId(), "DEPOSIT", "100.00", "100.00", "2026-01-01T09:00:00Z"));
-        send(transaction(UUID.randomUUID(), account, ada.userId(), "WITHDRAWAL", "30.00", "70.00", "2026-01-01T10:00:00Z"));
+        // A balance a double can't hold exactly: it would arrive as 12345678901234568.00
+        send(transaction(UUID.randomUUID(), account, ada.userId(), "WITHDRAWAL", "30.00", "12345678901234567.89",
+                "2026-01-01T10:00:00Z"));
 
         var history = history(ada, account, TransactionResponse[].class);
 
         assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(history.getBody()).extracting(TransactionResponse::type).containsExactly("WITHDRAWAL", "DEPOSIT");
+        // Exact decimals end to end: never through a double
+        assertThat(history.getBody()[1].amount()).isEqualTo(new java.math.BigDecimal("100.00"));
+        assertThat(history.getBody()[0].balanceAfter()).isEqualTo(new java.math.BigDecimal("12345678901234567.89"));
     }
 
     @Test

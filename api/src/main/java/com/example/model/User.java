@@ -1,5 +1,7 @@
 package com.example.model;
 
+import com.example.platform.security.Role;
+
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;

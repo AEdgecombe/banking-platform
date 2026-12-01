@@ -1,6 +1,6 @@
 package com.example.service;
 
-import com.example.model.Role;
+import com.example.platform.security.Role;
 import com.example.model.User;
 import com.example.repository.UserRepository;
 import org.springframework.dao.DuplicateKeyException;

@@ -1,6 +1,7 @@
 package com.example.service;
 
-import com.example.model.Role;
+import com.example.platform.security.Caller;
+import com.example.platform.security.Role;
 import com.example.repository.InMemoryAccountRepository;
 import com.example.repository.InMemoryTransactionRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

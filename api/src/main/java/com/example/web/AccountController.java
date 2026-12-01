@@ -1,8 +1,8 @@
 package com.example.web;
 
+import com.example.platform.security.Caller;
 import com.example.service.AccountAccess;
 import com.example.service.AccountService;
-import com.example.service.Caller;
 import com.example.web.ApiModels.AccountResponse;
 import com.example.web.ApiModels.AmountRequest;
 import com.example.web.ApiModels.OpenAccountRequest;

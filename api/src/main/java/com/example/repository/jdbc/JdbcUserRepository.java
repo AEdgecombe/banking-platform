@@ -1,6 +1,6 @@
 package com.example.repository.jdbc;
 
-import com.example.model.Role;
+import com.example.platform.security.Role;
 import com.example.model.User;
 import com.example.repository.UserRepository;
 import org.springframework.jdbc.core.RowMapper;

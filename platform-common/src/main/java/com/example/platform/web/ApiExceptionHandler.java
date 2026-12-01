@@ -1,7 +1,5 @@
-package com.example.web;
+package com.example.platform.web;
 
-import com.example.service.BankingException;
-import com.example.web.ApiModels.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -17,7 +15,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Turns every failure into an ErrorResponse. Clients never see a stack trace, a Spring
+ * Shared by every service: turns every failure into an ErrorResponse. Clients never see a stack trace, a Spring
  * ProblemDetail or a bare string.
  */
 @RestControllerAdvice
@@ -25,17 +23,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-    @ExceptionHandler(BankingException.class)
-    public ResponseEntity<ErrorResponse> handleBanking(BankingException ex) {
-        var status = switch (ex) {
-            case BankingException.AccountNotFound e -> HttpStatus.NOT_FOUND;
-            case BankingException.InsufficientFunds e -> HttpStatus.UNPROCESSABLE_ENTITY;
-            case BankingException.InvalidAmount e -> HttpStatus.BAD_REQUEST;
-            case BankingException.InvalidRequest e -> HttpStatus.BAD_REQUEST;
-            case BankingException.UsernameTaken e -> HttpStatus.CONFLICT;
-            case BankingException.InvalidCredentials e -> HttpStatus.UNAUTHORIZED;
-        };
-        return ResponseEntity.status(status).body(new ErrorResponse(ex.code(), ex.getMessage(), ex.field()));
+    @ExceptionHandler(ServiceException.class)
+    public ResponseEntity<ErrorResponse> handleService(ServiceException ex) {
+        return ResponseEntity.status(ex.status()).body(new ErrorResponse(ex.code(), ex.getMessage(), ex.field()));
     }
 
     @ExceptionHandler(AuthenticationException.class)

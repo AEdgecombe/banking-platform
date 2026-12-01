@@ -1,4 +1,4 @@
-package com.example.security;
+package com.example.platform.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

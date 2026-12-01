@@ -1,7 +1,7 @@
-package com.example.web;
+package com.example.platform.web;
 
-import com.example.model.Role;
-import com.example.service.Caller;
+import com.example.platform.security.Role;
+import com.example.platform.security.Caller;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;

@@ -9,21 +9,23 @@ Weeks 1 to 6 are done. From the CLI or the REST API you can open accounts, depos
 You need JDK 21, Maven and Docker.
 
 ```bash
-cp .env.example .env    # then set BANKING_JWT_PRIVATE_KEY, using the openssl line in the file
-docker compose up -d    # PostgreSQL, Redis and the gateway on :8080
-mvn clean verify        # all tests; integration tests start their own containers
-set -a; . ./.env; set +a
-
-java -jar user-service/target/user-service.jar &                # :8081 register, login
-java -jar account-service/target/account-service.jar &          # :8082 accounts, transfers
-java -jar transaction-service/target/transaction-service.jar &  # :8083 history
-java -jar notification-service/target/notification-service.jar &  # :8084 notifications
-java -jar cli/target/banking-cli.jar                            # talks to the gateway on :8080
+cp .env.example .env             # then set the keys and passwords, using the commands in the file
+mvn -DskipTests package          # build the jars
+docker compose up -d --build     # everything: 4 services, gateway, PostgreSQL, Redis, Prometheus, Grafana
+java -jar cli/target/banking-cli.jar
 ```
 
-Each service keeps its own schema and migration history. If you ran an older version, reset the local database once with `docker compose down -v`.
+- Gateway (what the CLI uses): http://localhost:8080
+- Grafana: http://localhost:3000, with "Service health" and "Banking business" dashboards in the Banking folder
+- Prometheus: http://localhost:9090
+
+`mvn clean verify` runs every test; the integration tests start their own containers. To work on one service from the IDE, start just `docker compose up -d postgres redis` and run it with the variables from `.env` (`set -a; . ./.env; set +a`).
+
+If you ran a version from before week 6, reset the local database once with `docker compose down -v`.
 
 ## Services
+
+Inside Docker every service listens on 8080. The ports below are for running a jar directly.
 
 | Service | Port | Owns | Paths |
 |---|---|---|---|

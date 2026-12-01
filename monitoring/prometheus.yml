@@ -1,9 +1,13 @@
 global:
   scrape_interval: 15s
 
+# Every service exposes /actuator/prometheus and labels its own metrics with service=<name>.
 scrape_configs:
-  # The API running on the host (mvn spring-boot:run). Week 7 points this at the containers.
-  - job_name: banking-api
+  - job_name: banking-services
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["host.docker.internal:8080"]
+      - targets:
+          - user-service:8080
+          - account-service:8080
+          - transaction-service:8080
+          - notification-service:8080

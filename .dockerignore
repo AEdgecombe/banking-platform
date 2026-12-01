@@ -1,0 +1,3 @@
+# Only the built jars are copied into images; keep everything else out of the build context.
+*
+!*/target/*.jar

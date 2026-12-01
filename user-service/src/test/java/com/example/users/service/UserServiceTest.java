@@ -1,7 +1,7 @@
-package com.example.service;
+package com.example.users.service;
 
 import com.example.platform.security.Role;
-import com.example.repository.InMemoryUserRepository;
+import com.example.users.repository.InMemoryUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,21 +42,21 @@ class UserServiceTest {
         service.register("ada", "correct horse");
 
         assertThatThrownBy(() -> service.register("ADA", "another one"))
-                .isInstanceOf(BankingException.UsernameTaken.class);
+                .isInstanceOf(UserException.UsernameTaken.class);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ab", "has space", "semi;colon"})
     void register_rejectsBadUsernames(String username) {
         assertThatThrownBy(() -> service.register(username, "correct horse"))
-                .isInstanceOfSatisfying(BankingException.InvalidRequest.class,
+                .isInstanceOfSatisfying(UserException.InvalidRequest.class,
                         e -> assertThat(e.field()).isEqualTo("username"));
     }
 
     @Test
     void register_rejectsShortPassword() {
         assertThatThrownBy(() -> service.register("ada", "short"))
-                .isInstanceOfSatisfying(BankingException.InvalidRequest.class,
+                .isInstanceOfSatisfying(UserException.InvalidRequest.class,
                         e -> assertThat(e.field()).isEqualTo("password"));
     }
 
@@ -72,9 +72,9 @@ class UserServiceTest {
         service.register("ada", "correct horse");
 
         assertThatThrownBy(() -> service.login("ada", "wrong password"))
-                .isInstanceOf(BankingException.InvalidCredentials.class);
+                .isInstanceOf(UserException.InvalidCredentials.class);
         assertThatThrownBy(() -> service.login("nobody", "correct horse"))
-                .isInstanceOf(BankingException.InvalidCredentials.class);
+                .isInstanceOf(UserException.InvalidCredentials.class);
     }
 
     @Test

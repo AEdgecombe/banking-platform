@@ -1,8 +1,8 @@
-package com.example.repository.jdbc;
+package com.example.users.repository;
 
 import com.example.platform.security.Role;
-import com.example.model.User;
-import com.example.repository.UserRepository;
+import com.example.users.model.User;
+import com.example.users.repository.UserRepository;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;

@@ -1,10 +1,10 @@
-package com.example.web;
+package com.example.users.web;
 
-import com.example.security.TokenService;
-import com.example.service.UserService;
-import com.example.web.ApiModels.CredentialsRequest;
-import com.example.web.ApiModels.LoginResponse;
-import com.example.web.ApiModels.UserResponse;
+import com.example.users.security.TokenService;
+import com.example.users.service.UserService;
+import com.example.users.web.AuthModels.CredentialsRequest;
+import com.example.users.web.AuthModels.LoginResponse;
+import com.example.users.web.AuthModels.UserResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;

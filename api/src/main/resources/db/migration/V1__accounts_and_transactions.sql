@@ -1,5 +1,4 @@
--- One schema per future service (Week 6), so the split is a deployment change, not a data migration.
--- users schema arrives with authentication in Week 5.
+-- account-service owns the accounts schema. transactions moves to transaction-service in week 6.
 CREATE SCHEMA IF NOT EXISTS accounts;
 CREATE SCHEMA IF NOT EXISTS transactions;
 

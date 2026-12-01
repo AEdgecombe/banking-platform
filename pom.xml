@@ -17,6 +17,7 @@
 
   <modules>
     <module>platform-common</module>
+    <module>user-service</module>
     <module>api</module>
     <module>cli</module>
   </modules>

@@ -2,26 +2,31 @@ package com.example.platform.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * banking.jwt.secret signs and checks tokens (HS256). It comes from BANKING_JWT_SECRET and is
- * never committed. The app refuses to start without one rather than fall back to a default.
+ * How a service checks tokens. user-service signs them with its RSA private key; every other
+ * service only needs the public half, so a leak there can't be used to forge a login.
+ *
+ * @param jwkSetUri where to fetch user-service's public keys, e.g.
+ *                  http://user-service:8081/.well-known/jwks.json (normal setup)
+ * @param publicKey the public key as PEM instead (tests, or no network path to user-service)
+ * @param ttl       how long tokens live; only used by user-service
  */
 @ConfigurationProperties("banking.jwt")
-public record JwtProperties(String secret, Duration ttl) {
-
-    // HS256 needs a key of at least 256 bits.
-    static final int MIN_SECRET_BYTES = 32;
+public record JwtProperties(String jwkSetUri, String publicKey, Duration ttl) {
 
     public JwtProperties {
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException(
-                    "Set BANKING_JWT_SECRET to a random value of at least " + MIN_SECRET_BYTES + " characters");
-        }
         if (ttl == null) {
             ttl = Duration.ofMinutes(15);
         }
+    }
+
+    boolean hasPublicKey() {
+        return publicKey != null && !publicKey.isBlank();
+    }
+
+    boolean hasJwkSetUri() {
+        return jwkSetUri != null && !jwkSetUri.isBlank();
     }
 }

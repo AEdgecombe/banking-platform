@@ -2,20 +2,33 @@
 
 A small banking backend in three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. Over ten weeks it turns into microservices on AWS, built by TeamCity, deployed with Terraform and watched in Grafana. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
-Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
+Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. Week 6, splitting into services, is in progress. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](api/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
 
 ## Run it
 
 You need JDK 21, Maven and Docker.
 
 ```bash
-cp .env.example .env                   # then set BANKING_JWT_SECRET (openssl rand -base64 48)
-docker compose up -d                   # PostgreSQL and Redis
-mvn clean verify                       # all tests; integration tests start their own containers
-set -a; . ./.env; set +a               # load the settings into this shell
-java -jar api/target/banking-api.jar   # API on :8080, Swagger UI at /swagger-ui.html
-java -jar cli/target/banking-cli.jar   # log in or register first; BANKING_API_URL if not localhost:8080
+cp .env.example .env    # then set BANKING_JWT_PRIVATE_KEY, using the openssl line in the file
+docker compose up -d    # PostgreSQL, Redis and the gateway on :8080
+mvn clean verify        # all tests; integration tests start their own containers
+set -a; . ./.env; set +a
+
+java -jar user-service/target/user-service.jar &   # :8081, register and login
+java -jar api/target/banking-api.jar &             # :8082, accounts and transfers
+java -jar cli/target/banking-cli.jar               # talks to the gateway on :8080
 ```
+
+Each service keeps its own schema and migration history. If you ran an older version, reset the local database once with `docker compose down -v`.
+
+## Services
+
+| Service | Port | Owns | Paths |
+|---|---|---|---|
+| user-service | 8081 | `users` schema, signing key | `/api/auth/*` |
+| account service (`api/`) | 8082 | `accounts` schema | everything else under `/api/` |
+
+The gateway ([gateway/nginx.conf](gateway/nginx.conf)) routes by path, the same way the AWS load balancer will. user-service signs tokens with an RSA private key; the other services only fetch the public key from its `/.well-known/jwks.json`, so they can check tokens but never create them. Every request carries an `X-Request-Id` that shows up in each service's log lines.
 
 ## CI
 

@@ -1,8 +1,8 @@
 package com.example;
 
+import com.example.platform.security.TestTokens;
 import com.example.platform.web.ErrorResponse;
 import com.example.web.ApiModels.AccountResponse;
-import com.example.web.ApiModels.LoginResponse;
 import com.example.web.ApiModels.TransactionResponse;
 import com.example.web.ApiModels.TransferResponse;
 import org.junit.jupiter.api.Test;
@@ -16,6 +16,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -34,13 +36,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Full stack: HTTP -> security -> service -> PostgreSQL, with Redis caching. Needs Docker.
+ * Tokens are minted by TestTokens, shaped exactly like user-service's.
  * Spring Boot turns metrics export off in tests by default, which would hide
  * /actuator/prometheus, so this test switches it back on.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "banking.jwt.secret=integration-test-secret-at-least-32-characters",
-        "banking.admin.username=root",
-        "banking.admin.password=admin password"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureObservability(tracing = false)
 @Testcontainers
 class BankingApplicationIT {
@@ -53,11 +53,16 @@ class BankingApplicationIT {
     @ServiceConnection(name = "redis")
     static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
 
+    @DynamicPropertySource
+    static void tokens(DynamicPropertyRegistry registry) {
+        registry.add("banking.jwt.public-key", TestTokens::publicKeyPem);
+    }
+
     @Autowired
     TestRestTemplate http;
 
     @Test
-    void registerLoginThenFetchAccount_twiceSoTheSecondReadComesFromRedis() {
+    void openThenFetchAccount_twiceSoTheSecondReadComesFromRedis() {
         var ada = newCustomer();
         var created = call(ada, HttpMethod.POST, "/api/accounts", Map.of("ownerName", "Ada"), AccountResponse.class);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -82,18 +87,6 @@ class BankingApplicationIT {
     }
 
     @Test
-    void wrongPassword_is401WithCode() {
-        var username = "user" + UUID.randomUUID().toString().substring(0, 8);
-        http.postForEntity("/api/auth/register", Map.of("username", username, "password", "correct horse"), Map.class);
-
-        var response = http.postForEntity("/api/auth/login",
-                Map.of("username", username, "password", "wrong horse"), ErrorResponse.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody().code()).isEqualTo("INVALID_CREDENTIALS");
-    }
-
-    @Test
     void customerCannotSeeSomeoneElsesAccount_butAdminCan() {
         var ada = newCustomer();
         var grace = newCustomer();
@@ -103,7 +96,7 @@ class BankingApplicationIT {
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(call(grace, HttpMethod.GET, "/api/accounts", null, AccountResponse[].class).getBody()).isEmpty();
 
-        var admin = login("root", "admin password");
+        var admin = TestTokens.token(TestTokens.newAdmin());
         assertThat(call(admin, HttpMethod.GET, "/api/accounts/" + adasAccount, null, AccountResponse.class)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
@@ -216,23 +209,12 @@ class BankingApplicationIT {
         var response = http.getForEntity("/v3/api-docs", String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("/api/transfers").contains("/api/auth/login");
+        assertThat(response.getBody()).contains("/api/transfers");
     }
 
-    /** Registers a fresh customer and returns their token. */
+    /** A token for a brand-new customer, signed like user-service would. */
     private String newCustomer() {
-        var username = "user" + UUID.randomUUID().toString().substring(0, 8);
-        var registered = http.postForEntity("/api/auth/register",
-                Map.of("username", username, "password", "correct horse"), Map.class);
-        assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return login(username, "correct horse");
-    }
-
-    private String login(String username, String password) {
-        var response = http.postForEntity("/api/auth/login",
-                Map.of("username", username, "password", password), LoginResponse.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody().token();
+        return TestTokens.token(TestTokens.newCustomer());
     }
 
     private <T> ResponseEntity<T> call(String token, HttpMethod method, String path, Object body, Class<T> type) {

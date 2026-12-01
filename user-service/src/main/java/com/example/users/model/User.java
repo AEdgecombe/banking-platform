@@ -1,4 +1,4 @@
-package com.example.model;
+package com.example.users.model;
 
 import com.example.platform.security.Role;
 

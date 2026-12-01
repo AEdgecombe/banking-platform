@@ -11,7 +11,8 @@ import jetbrains.buildServer.configs.kotlin.vcs.GitVcsRoot
  *
  * One build per module from a shared template, each triggered only by its own files (plus the
  * shared module and the root pom), so a change to one service doesn't rebuild the others. A
- * full build of main runs nightly as a safety net. Week 8 adds images, terraform and deploy.
+ * full build of main runs nightly as a safety net. Terraform is checked on every change to
+ * infra/. Week 8 adds images, terraform plan and deploy.
  */
 
 version = "2025.07"
@@ -30,6 +31,7 @@ project {
     modules.forEach { buildType(it) }
     buildType(BuildAndTest)
     buildType(SecurityScan)
+    buildType(InfraCheck)
 }
 
 object BankingPlatformRepo : GitVcsRoot({
@@ -182,6 +184,46 @@ object SecurityScan : BuildType({
             branchFilter = "+:main"
             triggerBuild = always()
             withPendingChangesOnly = false
+        }
+    }
+})
+
+/*
+ * Terraform under infra/: formatting, validation of every root stack, and the module tests.
+ * The tests run against mock AWS providers, so this build needs no AWS credentials and
+ * creates nothing.
+ */
+object InfraCheck : BuildType({
+    name = "Terraform check"
+
+    vcs {
+        root(BankingPlatformRepo)
+    }
+
+    steps {
+        script {
+            name = "fmt, validate, test"
+            scriptContent = """
+                set -eu
+                version=1.17.2
+                sha=e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b
+                dir="%system.teamcity.build.tempDir%/terraform"
+                mkdir -p "${'$'}dir"
+                curl -sSfL -o "${'$'}dir/terraform.zip" \
+                  "https://releases.hashicorp.com/terraform/${'$'}{version}/terraform_${'$'}{version}_linux_amd64.zip"
+                echo "${'$'}sha  ${'$'}dir/terraform.zip" | sha256sum -c -
+                unzip -oq "${'$'}dir/terraform.zip" terraform -d "${'$'}dir"
+                export PATH="${'$'}dir:${'$'}PATH"
+                cd infra
+                ./check.sh
+            """.trimIndent()
+        }
+    }
+
+    triggers {
+        vcs {
+            branchFilter = "+:*"
+            triggerRules = "+:infra/**"
         }
     }
 })

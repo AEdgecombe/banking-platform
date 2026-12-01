@@ -1,0 +1,5 @@
+# Copy to backend.hcl (git-ignored) after running infra/bootstrap, then:
+#   terraform init -backend-config=../backend.hcl            (from infra/registry)
+#   terraform init -backend-config=../../backend.hcl         (from infra/envs/dev)
+bucket = "banking-platform-tfstate-123456789012"
+region = "eu-north-1"

@@ -1,0 +1,9 @@
+backend.hcl
+*.tfvars
+!*.tfvars.example
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+# Reusable modules are not root stacks; only envs/, registry/ and bootstrap/ pin providers
+modules/**/.terraform.lock.hcl

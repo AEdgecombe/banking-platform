@@ -1,6 +1,6 @@
 package com.example.service;
 
-import com.example.model.Role;
+import com.example.platform.security.Role;
 import com.example.repository.InMemoryUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -2,7 +2,7 @@ package com.example.repository;
 
 import com.example.model.Account;
 import com.example.model.Money;
-import com.example.model.Role;
+import com.example.platform.security.Role;
 import com.example.model.Transaction;
 import com.example.model.TransactionType;
 import com.example.model.User;

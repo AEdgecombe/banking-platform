@@ -1,10 +1,10 @@
 package com.example.web;
 
 import com.example.model.Account;
-import com.example.model.Role;
 import com.example.model.Transaction;
 import com.example.model.TransactionType;
 import com.example.model.User;
+import com.example.platform.security.Role;
 import com.example.service.AccountService.TransferResult;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -74,7 +74,4 @@ public final class ApiModels {
         }
     }
 
-    /** Every error the API returns has this shape. field is null when no single field is at fault. */
-    public record ErrorResponse(String code, String message, String field) {
-    }
 }

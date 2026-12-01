@@ -1,6 +1,8 @@
 package com.example.security;
 
 import com.example.model.User;
+import com.example.platform.security.JwtProperties;
+import com.example.platform.security.ResourceServerConfig;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -13,9 +15,6 @@ import java.time.Instant;
 
 @Service
 public class TokenService {
-
-    static final String ISSUER = "banking-api";
-    static final String ROLE_CLAIM = "role";
 
     private final JwtEncoder encoder;
     private final JwtProperties properties;
@@ -32,12 +31,12 @@ public class TokenService {
         var now = clock.instant();
         var expiresAt = now.plus(properties.ttl());
         var claims = JwtClaimsSet.builder()
-                .issuer(ISSUER)
+                .issuer(ResourceServerConfig.ISSUER)
                 .subject(user.id().toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim("username", user.username())
-                .claim(ROLE_CLAIM, user.role().name())
+                .claim(ResourceServerConfig.ROLE_CLAIM, user.role().name())
                 .build();
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
         var token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

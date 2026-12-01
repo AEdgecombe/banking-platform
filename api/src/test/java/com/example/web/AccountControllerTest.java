@@ -1,12 +1,12 @@
 package com.example.web;
 
 import com.example.model.Account;
-import com.example.model.Role;
-import com.example.security.SecurityConfig;
+import com.example.platform.security.Caller;
+import com.example.platform.security.ResourceServerConfig;
+import com.example.platform.security.Role;
 import com.example.service.AccountAccess;
 import com.example.service.AccountService;
 import com.example.service.BankingException;
-import com.example.service.Caller;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AccountController.class)
-@Import(SecurityConfig.class)
+@Import(ResourceServerConfig.class)
 class AccountControllerTest {
 
     static final String TEST_SECRET = "test-secret-that-is-at-least-32-characters-long";

@@ -21,6 +21,8 @@ banking:
   jwt:
     secret: ${BANKING_JWT_SECRET:}          # required, at least 32 characters; never commit it
     ttl: ${BANKING_JWT_TTL:15m}
+  security:
+    public-paths: /api/auth/register,/api/auth/login
   admin:                                   # optional: creates this ADMIN on startup if free
     username: ${BANKING_ADMIN_USERNAME:}
     password: ${BANKING_ADMIN_PASSWORD:}
@@ -33,6 +35,12 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+      service: ${spring.application.name}
+
+logging:
+  pattern:
+    # requestId comes from RequestIdFilter, so one request can be followed across services
+    correlation: "[${spring.application.name:},%X{requestId:-}] "
 
 springdoc:
   api-docs:

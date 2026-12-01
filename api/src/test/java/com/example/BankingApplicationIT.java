@@ -1,7 +1,7 @@
 package com.example;
 
+import com.example.platform.web.ErrorResponse;
 import com.example.web.ApiModels.AccountResponse;
-import com.example.web.ApiModels.ErrorResponse;
 import com.example.web.ApiModels.LoginResponse;
 import com.example.web.ApiModels.TransactionResponse;
 import com.example.web.ApiModels.TransferResponse;

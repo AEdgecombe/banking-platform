@@ -1,6 +1,4 @@
-package com.example.service;
-
-import com.example.model.Role;
+package com.example.platform.security;
 
 import java.util.Objects;
 import java.util.UUID;

@@ -1,4 +1,4 @@
-package com.example.model;
+package com.example.platform.security;
 
 public enum Role {
     CUSTOMER,

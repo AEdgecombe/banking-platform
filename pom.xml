@@ -23,5 +23,52 @@
   <properties>
     <java.version>21</java.version>
     <springdoc.version>2.8.17</springdoc.version>
+    <dependency-check.version>13.0.0</dependency-check.version>
   </properties>
+
+  <profiles>
+    <!--
+      OWASP Dependency-Check: mvn -Psecurity-scan -DskipTests verify
+      Fails on any known vulnerability with CVSS 7 or higher. Reports land in target/.
+      Needs NVD_API_KEY in the environment (free from nvd.nist.gov/developers/request-an-api-key).
+    -->
+    <profile>
+      <id>security-scan</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.owasp</groupId>
+            <artifactId>dependency-check-maven</artifactId>
+            <version>${dependency-check.version}</version>
+            <inherited>false</inherited>
+            <configuration>
+              <failBuildOnCVSS>7</failBuildOnCVSS>
+              <formats>
+                <format>HTML</format>
+                <format>JSON</format>
+              </formats>
+              <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+              <suppressionFiles>
+                <suppressionFile>${project.basedir}/ci/dependency-check-suppressions.xml</suppressionFile>
+              </suppressionFiles>
+              <!-- Only Java dependencies; the other analysers need tools the agent doesn't have. -->
+              <nodeAnalyzerEnabled>false</nodeAnalyzerEnabled>
+              <nodeAuditAnalyzerEnabled>false</nodeAuditAnalyzerEnabled>
+              <retireJsAnalyzerEnabled>false</retireJsAnalyzerEnabled>
+              <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
+              <assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
+            </configuration>
+            <executions>
+              <execution>
+                <goals>
+                  <goal>aggregate</goal>
+                </goals>
+                <phase>verify</phase>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

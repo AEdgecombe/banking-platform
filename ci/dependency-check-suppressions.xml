@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Known false positives or accepted risks for OWASP Dependency-Check. Every entry needs a
+  <notes> line saying why and an <until> date so it gets looked at again.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>

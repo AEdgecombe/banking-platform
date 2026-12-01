@@ -2,7 +2,7 @@
 
 A small banking backend in three tiers: a Java CLI, a Spring Boot API, and PostgreSQL with Redis. Over ten weeks it turns into microservices on AWS, built by TeamCity, deployed with Terraform and watched in Grafana. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
-Weeks 1 to 4 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. Week 6, splitting into services, is in progress. The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](account-service/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
+Weeks 1 to 6 are done. From the CLI or the REST API you can open accounts, deposit, withdraw, transfer and see transaction history. Every API call except register and login needs a token from `POST /api/auth/login`. The app is split into four services behind one gateway; see [docs/services.md](docs/services.md). The money rules live in `AccountService`, and the `MoneyMovement` tests in [`AccountServiceTest`](account-service/src/test/java/com/example/service/AccountServiceTest.java) spell them out.
 
 ## Run it
 
@@ -38,7 +38,7 @@ account-service writes each change and an event describing it in one database tr
 
 ## CI
 
-TeamCity runs `mvn clean verify` on every push. A nightly "Security scan" build runs gitleaks over the git history and OWASP Dependency-Check over the dependencies (`mvn -Psecurity-scan -DskipTests verify`, needs `NVD_API_KEY`). The pipeline is defined in [.teamcity/settings.kts](.teamcity/settings.kts). To run the server and agent locally:
+TeamCity builds and tests each module on every push that touches it, and the whole repo nightly. A nightly "Security scan" build runs gitleaks over the git history and OWASP Dependency-Check over the dependencies (`mvn -Psecurity-scan -DskipTests verify`, needs `NVD_API_KEY`). The pipeline is defined in [.teamcity/settings.kts](.teamcity/settings.kts). To run the server and agent locally:
 
 ```bash
 docker compose -f ci/teamcity/docker-compose.yml up -d   # then open http://localhost:8111
@@ -48,7 +48,7 @@ docker compose -f ci/teamcity/docker-compose.yml up -d   # then open http://loca
 
 Each tier only talks to the one next to it, so the CLI never touches the database.
 
-![Current architecture: the Java CLI calls the Spring Boot API over HTTP/JSON; the API uses PostgreSQL over JDBC and Redis as a read-through cache; Prometheus scrapes /actuator/prometheus](docs/images/architecture-now.png)
+![Current architecture: the Java CLI calls an nginx gateway, which routes by path to user-service, account-service, transaction-service and notification-service; account-service sends events to the transaction and notification services through an outbox and fetches user-service's public key; each service uses its own PostgreSQL schema and account-service caches accounts in Redis](docs/images/architecture-now.png)
 
 Where it's heading in weeks 7 to 9:
 

@@ -1,15 +1,28 @@
 flowchart LR
     subgraph P["Presentation"]
-        CLI["Java CLI<br/>thin HTTP client"]
+        CLI["Java CLI"]
     end
     subgraph A["Application"]
-        API["Spring Boot API<br/>controller, service, repository"]
+        GW["Gateway<br/>nginx, routes by path"]
+        US["user-service<br/>login, signs tokens"]
+        AS["account-service<br/>balances, transfers, outbox"]
+        TS["transaction-service<br/>history"]
+        NS["notification-service<br/>messages"]
     end
     subgraph D["Data"]
-        PG[("PostgreSQL<br/>accounts + transactions schemas")]
+        PG[("PostgreSQL<br/>one schema per service")]
         RD[("Redis<br/>account cache")]
     end
-    CLI -- "HTTP / JSON" --> API
-    API -- JDBC --> PG
-    API -- "read-through cache" --> RD
-    PROM["Prometheus"] -. "scrapes /actuator/prometheus" .-> API
+    CLI -- "HTTP / JSON + JWT" --> GW
+    GW --> US
+    GW --> AS
+    GW --> TS
+    GW --> NS
+    AS -. "events (outbox)" .-> TS
+    AS -. "events (outbox)" .-> NS
+    AS -. "public key (JWKS)" .-> US
+    US --> PG
+    AS --> PG
+    TS --> PG
+    NS --> PG
+    AS --> RD

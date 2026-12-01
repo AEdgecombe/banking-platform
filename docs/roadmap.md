@@ -2,7 +2,7 @@
 
 | Tracker | Progress | Completion |
 |---|---:|---:|
-| Roadmap weeks | 4 / 10 | 40% |
+| Roadmap weeks | 6 / 10 | 60% |
 | LeetCode problems | 95 / 50 | 190% |
 
 ## The three tiers
@@ -23,16 +23,21 @@ Terraform, TeamCity and Grafana support the tiers but aren't tiers themselves, a
 
 ```
 banking-platform/
-  api/          Spring Boot API: web, service, model, repository (JDBC + Flyway)
-  cli/          thin CLI client, talks to the API over HTTP only
-  .teamcity/    pipeline as Kotlin DSL
-  ci/teamcity/  local TeamCity server and agent
-  monitoring/   prometheus.yml, later Grafana dashboards as JSON
-  infra/        Terraform (week 7): modules/{network,data,app,edge}, envs/dev
-  frontend/     React (stretch)
+  platform-common/       shared: JSON errors, token checking, request IDs, event shapes
+  user-service/          login and tokens (schema users)
+  account-service/       balances, transfers, outbox (schema accounts)
+  transaction-service/   history (schema transactions)
+  notification-service/  messages (schema notifications)
+  cli/                   thin CLI client, talks to the gateway only
+  gateway/               nginx path routing, the local stand-in for the load balancer
+  .teamcity/             pipeline as Kotlin DSL
+  ci/                    local TeamCity, security scan config
+  monitoring/            prometheus.yml, later Grafana dashboards as JSON
+  infra/                 Terraform (week 7)
+  frontend/              React (stretch)
 ```
 
-In week 6 `api/` splits into one module per service.
+Service boundaries and trade-offs are in [services.md](services.md).
 
 ## Weeks
 
@@ -60,21 +65,23 @@ JDK 21, Maven, Git, an AWS account with a billing alert, Terraform and the AWS C
 - `/actuator/prometheus` exposes metrics, including `transfers_completed_total`, `transfers_failed_total` and `overdraft_rejections_total`.
 - OpenAPI spec through springdoc, CORS origins as config (empty by default), and every error returned as JSON with a code, message and field.
 
-### Week 5: Auth
+### Week 5: Auth (done)
 
-- Registration and login, JWT, CUSTOMER and ADMIN roles.
-- Protect the existing endpoints rather than building a separate demo.
-- The CLI logs in, keeps the token in memory and sends it with each request.
-- The signing key stays out of the repo. In TeamCity it's a password parameter.
-- Add OWASP Dependency-Check to the build. It'll probably flag something on the first run.
+- Register and log in; JWTs with CUSTOMER and ADMIN roles. The first admin comes from environment variables.
+- Customers only reach their own accounts. Someone else's account looks like it doesn't exist.
+- The CLI logs in, keeps the token in memory and sends it with every request.
+- No signing key in the repo.
+- A nightly security scan: gitleaks over the git history and OWASP Dependency-Check over the dependencies.
 
-### Week 6: Split into services
+### Week 6: Split into services (done)
 
-- User, Account, Transaction and Notification services talking over REST, each with its own schema.
-- Decide how the CLI's single entry point routes to the right service.
-- Write down the boundaries and what happens to a transfer that spans two services.
-- One TeamCity build per service from a shared template, so changing one doesn't rebuild the rest.
-- A `service` label on every metric and a request ID passed between services, so one transfer can be followed through the logs.
+- user-service, account-service, transaction-service and notification-service, each with its own schema.
+- An nginx gateway routes by path, so the CLI keeps one entry point.
+- Transfers stay one transaction in account-service. History and notifications follow through an outbox and are delivered at least once.
+- RS256 tokens: only user-service can sign, everyone else checks with its public key.
+- One TeamCity build per module from a shared template, plus a nightly full build.
+- Request IDs in every log line and a `service` label on every metric.
+- Write-up in [services.md](services.md).
 
 ### Week 7: Docker, Terraform, AWS
 

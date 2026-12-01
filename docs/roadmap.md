@@ -9,9 +9,9 @@
 
 | Tier | Job | Tech | On AWS |
 |---|---|---|---|
-| Presentation | Takes input, shows output. No business rules. | Java CLI calling the API over HTTPS. Maybe a React app later. | CLI on my laptop, hitting a load balancer in public subnets. React would be static files in S3 behind CloudFront. |
-| Application | Every banking rule: accounts, transfers, auth. | Spring Boot services (User, Account, Transaction, Notification) with JWT | Containers on ECS in private app subnets |
-| Data | Stores things. Nothing else. | PostgreSQL, Redis | RDS and ElastiCache in private data subnets |
+| Presentation | Takes input, shows output. No business rules. | Java CLI calling the API over HTTPS. Maybe a React app later. | CLI on my laptop and React from S3, both through one CloudFront address with WAF in front. |
+| Application | Every banking rule: accounts, transfers, auth. | Spring Boot services (User, Account, Transaction, Notification) with JWT | Containers on ECS behind an internal load balancer, all in private app subnets |
+| Data | Stores things. Nothing else. | PostgreSQL, Redis | RDS and ElastiCache (Valkey) in private data subnets |
 
 A tier only talks to the tier next to it. The CLI never touches the database, and the database never takes a connection from the internet.
 
@@ -99,12 +99,18 @@ JDK 21, Maven, Git, an AWS account with a billing alert, Terraform and the AWS C
 
 | Layer | Subnets (2 AZs) | Resources | Accepts traffic from |
 |---|---|---|---|
-| Presentation | 2 public | Load balancer | Internet, port 443 |
-| Application | 2 private | ECS services | Load balancer only |
+| Presentation | none (CloudFront is outside the VPC) | CloudFront + WAF | Internet, HTTPS |
+| Application | 2 private | Internal load balancer, ECS services | CloudFront (VPC origin), then load balancer only |
 | Data | 2 private, no internet route | RDS (5432), ElastiCache (6379) | App tier only |
+| (egress) | 2 public | NAT gateway | Nothing inbound |
+
+Built differently from the first plan, which had a public load balancer on 443: the load
+balancer is internal and CloudFront reaches it as a VPC origin. That gives one public entry
+point for the API and the frontend, HTTPS on the `*.cloudfront.net` name without buying a
+domain or certificate, and WAF in front of both. Details in [infra/README.md](../infra/README.md).
 
 - One VPC across two AZs, six subnets.
-- The app subnets need a way out to pull images and ship logs. A NAT gateway is about $32 a month, so I'll use one and accept the single point of failure, or use VPC endpoints for ECR, S3 and CloudWatch instead.
+- The app subnets need a way out to pull images and ship logs. One NAT gateway (about $32 a month) with its single point of failure accepted; VPC endpoints would cost more at about $7 a month each.
 - Everything goes in my project's Region.
 - Check from my laptop that the database really is unreachable.
 - Document how to run it locally and how it's deployed.

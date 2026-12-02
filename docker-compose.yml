@@ -53,7 +53,7 @@ services:
       context: .
       args: { MODULE: user-service }
     image: banking/user-service:dev
-    restart: unless-stopped
+    restart: on-failure:3
     environment: *service-env
     depends_on:
       postgres: { condition: service_healthy }
@@ -63,7 +63,7 @@ services:
       context: .
       args: { MODULE: account-service }
     image: banking/account-service:dev
-    restart: unless-stopped
+    restart: on-failure:3
     environment: *service-env
     depends_on:
       postgres: { condition: service_healthy }
@@ -75,7 +75,7 @@ services:
       context: .
       args: { MODULE: transaction-service }
     image: banking/transaction-service:dev
-    restart: unless-stopped
+    restart: on-failure:3
     environment: *service-env
     depends_on:
       postgres: { condition: service_healthy }
@@ -86,7 +86,7 @@ services:
       context: .
       args: { MODULE: notification-service }
     image: banking/notification-service:dev
-    restart: unless-stopped
+    restart: on-failure:3
     environment: *service-env
     depends_on:
       postgres: { condition: service_healthy }
